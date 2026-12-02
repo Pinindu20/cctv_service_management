@@ -1,0 +1,33 @@
+<x-layouts.app title="Edit Customer {{ $customer->customer_code }}" subtitle="Update customer account and billing details">
+    <div class="max-w-3xl">
+        <x-ui.card title="Customer Profile">
+            <form method="POST" action="{{ route('admin.customers.update', $customer) }}" class="space-y-4">
+                @csrf
+                @method('PUT')
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <x-ui.input label="Customer Code (Immutable)" name="_customer_code" :value="$customer->customer_code" disabled hint="Generated automatically and locked permanently." />
+                    <x-ui.select
+                        label="Customer Type"
+                        name="customer_type"
+                        :options="['individual' => 'Individual', 'business' => 'Business']"
+                        :selected="old('customer_type', $customer->customer_type?->value)"
+                        required
+                    />
+                    <x-ui.input label="Full Name" name="name" icon="user" :value="old('name', $customer->user->name)" required />
+                    <x-ui.input label="Email Address" name="email" type="email" icon="mail" :value="old('email', $customer->user->email)" required />
+                    <x-ui.input label="Mobile Number" name="phone" type="tel" icon="phone" :value="old('phone', $customer->user->phone)" required />
+                    <x-ui.input label="Company Name (Optional)" name="company_name" icon="building-2" :value="old('company_name', $customer->company_name)" />
+                </div>
+
+                <x-ui.textarea label="Billing Address (Optional)" name="billing_address" rows="2">{{ old('billing_address', $customer->billing_address) }}</x-ui.textarea>
+                <x-ui.textarea label="Internal Notes (Optional)" name="notes" rows="2">{{ old('notes', $customer->notes) }}</x-ui.textarea>
+
+                <div class="pt-3 flex items-center justify-end gap-2">
+                    <x-ui.button :href="route('admin.customers.show', $customer)" variant="outline">Cancel</x-ui.button>
+                    <x-ui.button type="submit" variant="primary" icon="save">Save Changes</x-ui.button>
+                </div>
+            </form>
+        </x-ui.card>
+    </div>
+</x-layouts.app>

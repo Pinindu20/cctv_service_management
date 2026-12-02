@@ -1,0 +1,204 @@
+<?php
+
+use App\Http\Controllers\Api\V1\Admin\AnalyticsController as AdminAnalyticsApiController;
+use App\Http\Controllers\Api\V1\Admin\LocationTrackingController as AdminLocationTrackingApiController;
+use App\Http\Controllers\Api\V1\Auth\AuthController;
+use App\Http\Controllers\Api\V1\Complaint\ComplaintController as SharedComplaintApiController;
+use App\Http\Controllers\Api\V1\Customer\AppointmentProposalController as CustomerProposalApiController;
+use App\Http\Controllers\Api\V1\Customer\ComplaintController as CustomerComplaintApiController;
+use App\Http\Controllers\Api\V1\Customer\LocationTrackingController as CustomerLocationTrackingApiController;
+use App\Http\Controllers\Api\V1\Customer\PortalController as CustomerPortalApiController;
+use App\Http\Controllers\Api\V1\Customer\WorksiteContactController;
+use App\Http\Controllers\Api\V1\Customer\WorksiteController;
+use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\LookupController;
+use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\ReportController;
+use App\Http\Controllers\Api\V1\Technician\AppointmentController as TechnicianAppointmentApiController;
+use App\Http\Controllers\Api\V1\Technician\AvailabilityController as TechnicianAvailabilityApiController;
+use App\Http\Controllers\Api\V1\Technician\ComplaintController as TechnicianComplaintApiController;
+use App\Http\Controllers\Api\V1\Technician\LocationTrackingController as TechnicianLocationTrackingApiController;
+use App\Http\Controllers\Api\V1\Technician\PortalController as TechnicianPortalApiController;
+use App\Http\Controllers\Api\V1\Technician\VisitExecutionController as TechnicianVisitExecutionApiController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/health', HealthController::class)->name('health');
+
+/*
+|--------------------------------------------------------------------------
+| Public Reference Lookups & Auth Endpoints
+|--------------------------------------------------------------------------
+*/
+Route::get('/districts', [LookupController::class, 'districts'])->name('districts.index');
+Route::get('/districts/{district}/towns', [LookupController::class, 'townsByDistrict'])->name('districts.towns');
+Route::get('/technician-positions', [LookupController::class, 'technicianPositions'])->name('technician-positions.index');
+Route::get('/complaint-categories', [LookupController::class, 'complaintCategories'])->name('complaint-categories.index');
+Route::get('/complaint-categories/{category}/service-types', [LookupController::class, 'serviceTypesByCategory'])->name('complaint-categories.service-types');
+Route::get('/complaint-priorities', [LookupController::class, 'complaintPriorities'])->name('complaint-priorities.index');
+
+Route::prefix('auth')->name('auth.')->group(function (): void {
+    Route::post('/login', [AuthController::class, 'login'])
+        ->middleware('throttle:auth-login')
+        ->name('login');
+    Route::post('/register/customer', [AuthController::class, 'registerCustomer'])->name('register.customer');
+    Route::post('/register/technician', [AuthController::class, 'registerTechnician'])->name('register.technician');
+    Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])
+        ->middleware('throttle:auth-login')
+        ->name('forgot-password');
+    Route::post('/reset-password', [AuthController::class, 'resetPassword'])->name('reset-password');
+});
+
+/*
+|--------------------------------------------------------------------------
+| Protected API v1 Endpoints
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth:sanctum', 'active', 'throttle:api-general'])->group(function (): void {
+    Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
+    Route::post('/auth/logout-all', [AuthController::class, 'logoutAll'])->name('auth.logout-all');
+    Route::get('/auth/me', [AuthController::class, 'me'])->name('auth.me');
+    Route::get('/me', [AuthController::class, 'me'])->name('me');
+    Route::put('/auth/password', [AuthController::class, 'changePassword'])->name('auth.password');
+    Route::post('/auth/email/verification-notification', [AuthController::class, 'resendVerification'])
+        ->middleware('throttle:6,1')
+        ->name('auth.verification.resend');
+
+    Route::put('/profile', [AuthController::class, 'updateProfile'])->name('profile.update');
+
+    // Geocoding Proxy for Mobile / Map Picker
+    Route::get('/geocode/search', [LookupController::class, 'geocodeSearch'])->name('geocode.search');
+    Route::get('/geocode/reverse', [LookupController::class, 'reverseGeocode'])->name('geocode.reverse');
+
+    // Notifications & Multi-Device FCM Push Tokens (Shared across Customer & Technician mobile clients)
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('notifications.unread-count');
+    Route::match(['post', 'patch'], '/notifications/{id}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
+    Route::get('/notifications/devices', [NotificationController::class, 'devices'])->name('notifications.devices.index');
+    Route::post('/notifications/devices', [NotificationController::class, 'registerDevice'])->name('notifications.devices.register');
+    Route::delete('/notifications/devices', [NotificationController::class, 'unregisterDevice'])->name('notifications.devices.unregister');
+    Route::delete('/notifications/devices/{tokenId}', [NotificationController::class, 'unregisterDevice'])->name('notifications.devices.destroy');
+    Route::post('/devices/register', [NotificationController::class, 'registerDevice'])->name('devices.register');
+    Route::delete('/devices/unregister', [NotificationController::class, 'unregisterDevice'])->name('devices.unregister');
+    Route::post('/device-tokens', [NotificationController::class, 'registerDevice'])->name('device-tokens.store');
+    Route::delete('/device-tokens', [NotificationController::class, 'unregisterDevice'])->name('device-tokens.destroy');
+
+    // Worksite Equipment Lookup & Policy-Protected Complaint Interactions
+    Route::get('/worksites/{worksite}/assets', [LookupController::class, 'worksiteAssets'])->name('worksites.assets');
+    Route::post('/complaints/{complaint}/comments', [SharedComplaintApiController::class, 'storeComment'])->name('complaints.comments.store');
+    Route::post('/complaints/{complaint}/attachments', [SharedComplaintApiController::class, 'storeAttachments'])
+        ->middleware('throttle:media-upload')
+        ->name('complaints.attachments.store');
+    Route::get('/complaints/{complaint}/attachments/{attachment}/download', [SharedComplaintApiController::class, 'downloadAttachment'])
+        ->name('complaints.attachments.download');
+    Route::delete('/complaints/{complaint}/attachments/{attachment}', [SharedComplaintApiController::class, 'destroyAttachment'])
+        ->name('complaints.attachments.destroy');
+
+    // Authorized Service Reports & PDF Downloads (Admin, Owning Customer, Assigned Technician)
+    Route::get('/reports/{report}', [ReportController::class, 'show'])->name('reports.show');
+    Route::get('/reports/{report}/pdf', [ReportController::class, 'downloadPdf'])->name('reports.pdf');
+    Route::get('/reports/{report}/photos/{attachment}', [ReportController::class, 'downloadPhoto'])->name('reports.photos.download');
+
+    Route::prefix('customer')
+        ->name('customer.')
+        ->middleware(['verified', 'role:customer'])
+        ->group(function (): void {
+            Route::get('/dashboard', [CustomerPortalApiController::class, 'dashboard'])->name('dashboard');
+            Route::get('/profile', [CustomerPortalApiController::class, 'profile'])->name('profile.show');
+            Route::put('/profile', [CustomerPortalApiController::class, 'updateProfile'])->name('profile.update');
+            Route::apiResource('worksites', WorksiteController::class);
+            Route::apiResource('worksites.contacts', WorksiteContactController::class)->except(['show']);
+
+            Route::get('/complaints', [CustomerComplaintApiController::class, 'index'])->name('complaints.index');
+            Route::post('/complaints', [CustomerComplaintApiController::class, 'store'])->name('complaints.store');
+            Route::get('/complaints/{complaint}', [CustomerComplaintApiController::class, 'show'])->name('complaints.show');
+            Route::post('/complaints/{complaint}/cancel', [CustomerComplaintApiController::class, 'cancel'])->name('complaints.cancel');
+            Route::post('/complaints/{complaint}/reopen', [CustomerComplaintApiController::class, 'reopen'])->name('complaints.reopen');
+            Route::post('/complaints/{complaint}/confirm-completion', [CustomerComplaintApiController::class, 'confirmCompletion'])->name('complaints.confirm-completion');
+            Route::post('/complaints/{complaint}/request-inspection', [CustomerComplaintApiController::class, 'requestInspection'])->name('complaints.request-inspection');
+            Route::post('/complaints/{complaint}/completion-confirmation', [CustomerComplaintApiController::class, 'completionConfirmation'])->name('complaints.completion-confirmation');
+            Route::get('/complaints/{complaint}/tracking', [CustomerLocationTrackingApiController::class, 'show'])->name('complaints.tracking');
+            Route::get('/complaints/{complaint}/technician-location', [CustomerLocationTrackingApiController::class, 'show'])->name('complaints.technician-location');
+
+            Route::get('/appointments', [CustomerPortalApiController::class, 'appointments'])->name('appointments.index');
+            Route::get('/appointments/{appointment}', [CustomerPortalApiController::class, 'showAppointment'])->name('appointments.show');
+            Route::get('/complaints/{complaint}/proposals', [CustomerProposalApiController::class, 'index'])->name('complaints.proposals.index');
+            Route::post('/complaints/{complaint}/appointment-response', [CustomerProposalApiController::class, 'respond'])->name('complaints.appointment-response');
+            Route::post('/proposals/{proposal}/accept', [CustomerProposalApiController::class, 'accept'])->name('proposals.accept');
+            Route::post('/proposals/{proposal}/reject', [CustomerProposalApiController::class, 'reject'])->name('proposals.reject');
+            Route::get('/feedback', [CustomerPortalApiController::class, 'feedback'])->name('feedback.index');
+            Route::post('/complaints/{complaint}/feedback', [CustomerPortalApiController::class, 'storeFeedback'])->name('feedback.store');
+        });
+
+    Route::prefix('technician')
+        ->name('technician.')
+        ->middleware(['verified', 'role:technician'])
+        ->group(function (): void {
+            Route::get('/profile', [TechnicianPortalApiController::class, 'profile'])->name('profile.show');
+            Route::put('/profile', [TechnicianPortalApiController::class, 'updateProfile'])->name('profile.update');
+            Route::get('/availability', [TechnicianAvailabilityApiController::class, 'index'])->name('availability.index');
+            Route::put('/availability/weekly', [TechnicianAvailabilityApiController::class, 'saveWeekly'])->name('availability.weekly');
+            Route::post('/availability/leaves', [TechnicianAvailabilityApiController::class, 'storeLeave'])->name('availability.leaves.store');
+            Route::patch('/availability/leaves/{leave}/cancel', [TechnicianAvailabilityApiController::class, 'cancelLeave'])->name('availability.leaves.cancel');
+            Route::post('/availability/special', [TechnicianAvailabilityApiController::class, 'storeSpecial'])->name('availability.special.store');
+            Route::delete('/availability/special/{special}', [TechnicianAvailabilityApiController::class, 'destroySpecial'])->name('availability.special.destroy');
+
+            Route::middleware('approved.technician')->group(function (): void {
+                Route::get('/dashboard', [TechnicianPortalApiController::class, 'dashboard'])->name('dashboard');
+                Route::get('/status', fn () => response()->json([
+                    'success' => true,
+                    'message' => 'Technician account approved for field operations.',
+                    'data' => ['approved' => true],
+                ]))->name('status');
+
+                Route::get('/complaints/assigned', [TechnicianComplaintApiController::class, 'assigned'])->name('complaints.assigned');
+                Route::get('/complaints/available', [TechnicianComplaintApiController::class, 'available'])->name('complaints.available');
+                Route::get('/complaints/{complaint}', [TechnicianComplaintApiController::class, 'show'])->name('complaints.show');
+                Route::post('/complaints/{complaint}/accept', [TechnicianComplaintApiController::class, 'accept'])->name('complaints.accept');
+                Route::post('/complaints/{complaint}/proposals', [TechnicianAppointmentApiController::class, 'propose'])->name('complaints.proposals.store');
+                Route::post('/complaints/{complaint}/appointment-proposals', [TechnicianAppointmentApiController::class, 'propose'])->name('complaints.appointment-proposals.store');
+                Route::get('/appointments', [TechnicianAppointmentApiController::class, 'index'])->name('appointments.index');
+                Route::patch('/complaints/{complaint}/status', [TechnicianComplaintApiController::class, 'updateStatus'])->name('complaints.status');
+
+                // Field Job Workflow & Service Report Submission
+                Route::get('/visits/{visit}', [TechnicianVisitExecutionApiController::class, 'show'])->name('visits.show');
+                Route::post('/visits/{visit}/en-route', [TechnicianVisitExecutionApiController::class, 'markEnRoute'])->name('visits.en-route');
+                Route::post('/visits/{visit}/arrived', [TechnicianVisitExecutionApiController::class, 'markArrived'])->name('visits.arrived');
+                Route::post('/visits/{visit}/start', [TechnicianVisitExecutionApiController::class, 'startJob'])->name('visits.start');
+                Route::post('/visits/{visit}/progress', [TechnicianVisitExecutionApiController::class, 'addProgress'])->name('visits.progress');
+                Route::post('/visits/{visit}/photos', [TechnicianVisitExecutionApiController::class, 'uploadPhotos'])
+                    ->middleware('throttle:media-upload')
+                    ->name('visits.photos.store');
+                Route::post('/visits/{visit}/materials', [TechnicianVisitExecutionApiController::class, 'addMaterial'])->name('visits.materials.store');
+                Route::post('/visits/{visit}/complete', [TechnicianVisitExecutionApiController::class, 'complete'])->name('visits.complete');
+
+                Route::post('/jobs/{visit}/on-the-way', [TechnicianVisitExecutionApiController::class, 'markEnRoute'])->name('jobs.on-the-way');
+                Route::post('/jobs/{visit}/arrived', [TechnicianVisitExecutionApiController::class, 'markArrived'])->name('jobs.arrived');
+                Route::post('/jobs/{visit}/start', [TechnicianVisitExecutionApiController::class, 'startJob'])->name('jobs.start');
+                Route::post('/jobs/{visit}/complete', [TechnicianVisitExecutionApiController::class, 'complete'])->name('jobs.complete');
+
+                // Real-time Technician Location Tracking (Job-Scoped & Privacy-Enforced)
+                Route::middleware('throttle:location-tracking')->prefix('tracking')->name('tracking.')->group(function (): void {
+                    Route::get('/status', [TechnicianLocationTrackingApiController::class, 'status'])->name('status');
+                    Route::post('/sessions/start', [TechnicianLocationTrackingApiController::class, 'startSession'])->name('sessions.start');
+                    Route::post('/updates', [TechnicianLocationTrackingApiController::class, 'updateLocation'])->name('updates');
+                    Route::post('/sessions/{session}/end', [TechnicianLocationTrackingApiController::class, 'endSession'])->name('sessions.end');
+                });
+
+                Route::middleware('throttle:location-tracking')->prefix('location')->name('location.')->group(function (): void {
+                    Route::post('/start-session', [TechnicianLocationTrackingApiController::class, 'startSession'])->name('start-session');
+                    Route::post('/update', [TechnicianLocationTrackingApiController::class, 'updateLocation'])->name('update');
+                    Route::post('/end-session', [TechnicianLocationTrackingApiController::class, 'endSessionAuto'])->name('end-session');
+                });
+            });
+        });
+
+    Route::prefix('admin')
+        ->name('admin.')
+        ->middleware(['verified', 'role:admin'])
+        ->group(function (): void {
+            Route::get('/tracking/technicians', [AdminLocationTrackingApiController::class, 'index'])->name('tracking.technicians');
+            Route::get('/technicians/live-locations', [AdminLocationTrackingApiController::class, 'index'])->name('technicians.live-locations');
+            Route::get('/analytics', [AdminAnalyticsApiController::class, 'summary'])->name('analytics.summary');
+        });
+});

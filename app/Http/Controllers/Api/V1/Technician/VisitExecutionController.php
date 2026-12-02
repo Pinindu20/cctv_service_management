@@ -1,0 +1,138 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1\Technician;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Maintenance\AddVisitProgressRequest;
+use App\Http\Requests\Maintenance\StoreVisitMaterialRequest;
+use App\Http\Requests\Maintenance\SubmitServiceReportRequest;
+use App\Http\Requests\Maintenance\UploadVisitPhotosRequest;
+use App\Http\Resources\V1\AppointmentSummaryResource;
+use App\Http\Resources\V1\ServiceReportResource;
+use App\Models\ServiceVisit;
+use App\Services\FieldMaintenanceService;
+use App\Support\ApiResponse;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class VisitExecutionController extends Controller
+{
+    use ApiResponse;
+
+    public function __construct(
+        private readonly FieldMaintenanceService $maintenanceService,
+    ) {}
+
+    public function show(Request $request, ServiceVisit $visit): JsonResponse
+    {
+        $this->authorize('view', $visit);
+
+        $visit->load([
+            'complaint.customer.user',
+            'complaint.priority',
+            'worksite.district',
+            'worksite.town',
+            'technician.user',
+            'reportAttachments',
+            'materials',
+            'report.attachments',
+            'report.materials',
+        ]);
+
+        return $this->successResponse([
+            'visit' => new AppointmentSummaryResource($visit),
+            'progress_updates' => $visit->progress_updates ?? [],
+            'materials' => $visit->materials,
+            'before_photos_count' => $visit->reportAttachments->where('photo_category', 'before')->count(),
+            'after_photos_count' => $visit->reportAttachments->where('photo_category', 'after')->count(),
+            'service_report' => $visit->report ? new ServiceReportResource($visit->report) : null,
+        ]);
+    }
+
+    public function markEnRoute(Request $request, ServiceVisit $visit): JsonResponse
+    {
+        $this->authorize('execute', $visit);
+        $updated = $this->maintenanceService->markEnRoute($visit, $request->user());
+
+        return $this->successResponse(new AppointmentSummaryResource($updated), 'Marked On The Way.');
+    }
+
+    public function markArrived(Request $request, ServiceVisit $visit): JsonResponse
+    {
+        $this->authorize('execute', $visit);
+
+        $validated = $request->validate([
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+        ]);
+
+        $updated = $this->maintenanceService->markArrived(
+            $visit,
+            $request->user(),
+            isset($validated['latitude']) ? (float) $validated['latitude'] : null,
+            isset($validated['longitude']) ? (float) $validated['longitude'] : null
+        );
+
+        return $this->successResponse(new AppointmentSummaryResource($updated), 'Checked in at worksite.');
+    }
+
+    public function startJob(Request $request, ServiceVisit $visit): JsonResponse
+    {
+        $this->authorize('execute', $visit);
+        $updated = $this->maintenanceService->startJob($visit, $request->user());
+
+        return $this->successResponse(new AppointmentSummaryResource($updated), 'Job started.');
+    }
+
+    public function addProgress(AddVisitProgressRequest $request, ServiceVisit $visit): JsonResponse
+    {
+        $updated = $this->maintenanceService->addProgressUpdate(
+            $visit,
+            $request->user(),
+            $request->validated()['note']
+        );
+
+        return $this->successResponse([
+            'progress_updates' => $updated->progress_updates ?? [],
+        ], 'Progress update saved.');
+    }
+
+    public function uploadPhotos(UploadVisitPhotosRequest $request, ServiceVisit $visit): JsonResponse
+    {
+        $data = $request->validated();
+
+        $photos = $this->maintenanceService->uploadPhotos(
+            $visit,
+            $request->user(),
+            $data['photo_category'],
+            $request->file('photos', []),
+            $data['caption'] ?? null
+        );
+
+        return $this->createdResponse($photos->values(), 'Visit photos uploaded.');
+    }
+
+    public function addMaterial(StoreVisitMaterialRequest $request, ServiceVisit $visit): JsonResponse
+    {
+        $material = $this->maintenanceService->addMaterial($visit, $request->validated());
+
+        return $this->createdResponse($material, 'Used material added.');
+    }
+
+    public function complete(SubmitServiceReportRequest $request, ServiceVisit $visit): JsonResponse
+    {
+        $report = $this->maintenanceService->completeJobAndSubmitReport(
+            $visit,
+            $request->user(),
+            $request->validated(),
+            $request->file('before_photos', []),
+            $request->file('after_photos', []),
+            $request->file('customer_signature')
+        );
+
+        return $this->createdResponse(
+            new ServiceReportResource($report),
+            "Service Report {$report->report_number} submitted successfully."
+        );
+    }
+}
