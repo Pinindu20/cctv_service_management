@@ -29,6 +29,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+
+        // Trust Railway reverse proxy
+        $middleware->trustProxies(at: '*');
+
         $middleware->prependToGroup('api', [
             ForceJsonResponse::class,
         ]);
