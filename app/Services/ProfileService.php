@@ -9,18 +9,12 @@ class ProfileService
 {
     public function updateProfile(User $user, array $data): User
     {
-        $emailChanged = array_key_exists('email', $data) && $data['email'] !== $user->email;
-
-        DB::transaction(function () use ($user, $data, $emailChanged): void {
+        DB::transaction(function () use ($user, $data): void {
             $user->fill([
                 'name' => $data['name'] ?? $user->name,
                 'phone' => $data['phone'] ?? $user->phone,
                 'email' => $data['email'] ?? $user->email,
             ]);
-
-            if ($emailChanged) {
-                $user->email_verified_at = null;
-            }
 
             $user->save();
 
@@ -43,10 +37,6 @@ class ProfileService
                 ]);
             }
         });
-
-        if ($emailChanged) {
-            $user->sendEmailVerificationNotification();
-        }
 
         return $user->fresh(['primaryRole', 'customerProfile', 'technicianProfile.position', 'technicianProfile.district', 'technicianProfile.town']);
     }

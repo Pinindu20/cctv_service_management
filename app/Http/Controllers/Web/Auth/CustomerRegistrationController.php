@@ -27,7 +27,7 @@ class CustomerRegistrationController extends Controller
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
 
-        return redirect()->route('verification.notice')
-            ->with('success', 'Customer account created! Please verify your email address to access your portal.');
+        return redirect()->route($user->dashboardRouteName())
+            ->with('success', 'Customer account created! Welcome to your portal.');
     }
 }

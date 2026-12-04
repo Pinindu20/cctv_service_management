@@ -26,7 +26,6 @@ class StoreCustomerRequest extends FormRequest
             'billing_address' => ['nullable', 'string', 'max:500'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'is_active' => ['sometimes', 'boolean'],
-            'mark_email_verified' => ['sometimes', 'boolean'],
         ];
     }
 }

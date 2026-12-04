@@ -34,7 +34,7 @@ class TechnicianRegistrationController extends Controller
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
 
-        return redirect()->route('verification.notice')
-            ->with('success', 'Technician registration submitted! Your account is pending administrator approval. Please verify your email address.');
+        return redirect()->route($user->dashboardRouteName())
+            ->with('success', 'Technician registration submitted! Your account is pending administrator approval.');
     }
 }

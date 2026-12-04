@@ -11,7 +11,6 @@ use App\Models\Customer;
 use App\Models\Technician;
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
-use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -90,7 +89,6 @@ class AuthService
                 'phone' => $data['phone'],
                 'password' => $data['password'],
                 'is_active' => true,
-                'email_verified_at' => null,
             ]);
 
             $user->syncRoles([$role]);
@@ -103,8 +101,6 @@ class AuthService
 
             return $user->load(['primaryRole', 'customerProfile']);
         });
-
-        DB::afterCommit(static fn () => event(new Registered($user)));
 
         return $user;
     }
@@ -138,7 +134,6 @@ class AuthService
                 'phone' => $data['phone'],
                 'password' => $data['password'],
                 'is_active' => true,
-                'email_verified_at' => null,
             ]);
 
             $user->syncRoles([$role]);
@@ -157,8 +152,6 @@ class AuthService
 
             return $user->load(['primaryRole', 'technicianProfile.position', 'technicianProfile.district', 'technicianProfile.town']);
         });
-
-        DB::afterCommit(static fn () => event(new Registered($user)));
 
         $this->notifier->sendToAdmins(
             NotificationEventType::NewTechnicianRegistration,

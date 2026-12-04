@@ -41,7 +41,6 @@ class StoreTechnicianRequest extends FormRequest
             'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
             'approve_immediately' => ['sometimes', 'boolean'],
-            'mark_email_verified' => ['sometimes', 'boolean'],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }

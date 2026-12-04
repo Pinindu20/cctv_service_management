@@ -55,7 +55,7 @@ class AuthController extends Controller
             'token' => $token,
             'token_type' => 'Bearer',
             'user' => new UserResource($user),
-        ], 'Customer registered successfully. Please verify your email address.');
+        ], 'Customer registered successfully.');
     }
 
     public function registerTechnician(RegisterTechnicianRequest $request): JsonResponse
@@ -141,18 +141,5 @@ class AuthController extends Controller
         }
 
         return $this->successResponse(null, __($status));
-    }
-
-    public function resendVerification(Request $request): JsonResponse
-    {
-        $user = $request->user();
-
-        if ($user->hasVerifiedEmail()) {
-            return $this->successResponse(null, 'Email is already verified.');
-        }
-
-        $user->sendEmailVerificationNotification();
-
-        return $this->successResponse(null, 'Verification link sent.');
     }
 }

@@ -61,7 +61,6 @@ class CustomerAndWorksiteManagementTest extends TestCase
             'company_name' => 'Lanka Logistics Pvt Ltd',
             'billing_address' => 'Colombo 02',
             'is_active' => true,
-            'mark_email_verified' => true,
         ])->assertRedirect();
 
         $customer = Customer::query()->firstOrFail();

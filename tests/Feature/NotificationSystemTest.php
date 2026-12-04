@@ -206,7 +206,6 @@ class NotificationSystemTest extends TestCase
         ])->assertRedirect();
 
         $techUser = User::query()->where('email', 'ruwan.tech@example.com')->firstOrFail();
-        $techUser->markEmailAsVerified();
         $technician = $techUser->technicianProfile;
         $technician->update([
             'approval_status' => TechnicianApprovalStatus::Approved,

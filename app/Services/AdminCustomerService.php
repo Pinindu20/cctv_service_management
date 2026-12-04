@@ -9,7 +9,6 @@ use App\Enums\UserRole;
 use App\Models\Customer;
 use App\Models\ServiceReport;
 use App\Models\User;
-use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 
@@ -27,8 +26,6 @@ class AdminCustomerService
                 'guard_name' => 'web',
             ]);
 
-            $markVerified = (bool) ($data['mark_email_verified'] ?? true);
-
             $user = User::query()->create([
                 'primary_role_id' => $role->id,
                 'name' => $data['name'],
@@ -36,7 +33,6 @@ class AdminCustomerService
                 'phone' => $data['phone'],
                 'password' => $data['password'],
                 'is_active' => (bool) ($data['is_active'] ?? true),
-                'email_verified_at' => $markVerified ? now() : null,
             ]);
 
             $user->syncRoles([$role]);
@@ -51,18 +47,12 @@ class AdminCustomerService
             ])->load('user');
         });
 
-        if (! $customer->user->hasVerifiedEmail()) {
-            DB::afterCommit(static fn () => event(new Registered($customer->user)));
-        }
-
         return $customer;
     }
 
     public function updateCustomer(Customer $customer, array $data): Customer
     {
-        $emailChanged = array_key_exists('email', $data) && $data['email'] !== $customer->user->email;
-
-        DB::transaction(function () use ($customer, $data, $emailChanged): void {
+        DB::transaction(function () use ($customer, $data): void {
             $user = $customer->user;
 
             $user->fill([
@@ -70,10 +60,6 @@ class AdminCustomerService
                 'email' => $data['email'] ?? $user->email,
                 'phone' => $data['phone'] ?? $user->phone,
             ]);
-
-            if ($emailChanged) {
-                $user->email_verified_at = null;
-            }
 
             $user->save();
 

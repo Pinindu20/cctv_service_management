@@ -59,9 +59,6 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api-general'])->group(fun
     Route::get('/auth/me', [AuthController::class, 'me'])->name('auth.me');
     Route::get('/me', [AuthController::class, 'me'])->name('me');
     Route::put('/auth/password', [AuthController::class, 'changePassword'])->name('auth.password');
-    Route::post('/auth/email/verification-notification', [AuthController::class, 'resendVerification'])
-        ->middleware('throttle:6,1')
-        ->name('auth.verification.resend');
 
     Route::put('/profile', [AuthController::class, 'updateProfile'])->name('profile.update');
 
@@ -101,7 +98,7 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api-general'])->group(fun
 
     Route::prefix('customer')
         ->name('customer.')
-        ->middleware(['verified', 'role:customer'])
+        ->middleware(['role:customer'])
         ->group(function (): void {
             Route::get('/dashboard', [CustomerPortalApiController::class, 'dashboard'])->name('dashboard');
             Route::get('/profile', [CustomerPortalApiController::class, 'profile'])->name('profile.show');
@@ -132,7 +129,7 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api-general'])->group(fun
 
     Route::prefix('technician')
         ->name('technician.')
-        ->middleware(['verified', 'role:technician'])
+        ->middleware(['role:technician'])
         ->group(function (): void {
             Route::get('/profile', [TechnicianPortalApiController::class, 'profile'])->name('profile.show');
             Route::put('/profile', [TechnicianPortalApiController::class, 'updateProfile'])->name('profile.update');
@@ -195,7 +192,7 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api-general'])->group(fun
 
     Route::prefix('admin')
         ->name('admin.')
-        ->middleware(['verified', 'role:admin'])
+        ->middleware(['role:admin'])
         ->group(function (): void {
             Route::get('/tracking/technicians', [AdminLocationTrackingApiController::class, 'index'])->name('tracking.technicians');
             Route::get('/technicians/live-locations', [AdminLocationTrackingApiController::class, 'index'])->name('technicians.live-locations');

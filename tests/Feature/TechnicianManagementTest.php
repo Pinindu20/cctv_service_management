@@ -110,7 +110,6 @@ class TechnicianManagementTest extends TestCase
             'password' => 'TechPass123',
             'password_confirmation' => 'TechPass123',
             'approve_immediately' => true,
-            'mark_email_verified' => true,
             'is_active' => true,
         ])->assertRedirect();
 

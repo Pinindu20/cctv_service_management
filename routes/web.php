@@ -20,7 +20,6 @@ use App\Http\Controllers\Web\Admin\WorksiteContactController as AdminWorksiteCon
 use App\Http\Controllers\Web\Admin\WorksiteController as AdminWorksiteController;
 use App\Http\Controllers\Web\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Web\Auth\CustomerRegistrationController;
-use App\Http\Controllers\Web\Auth\EmailVerificationController;
 use App\Http\Controllers\Web\Auth\PasswordResetController;
 use App\Http\Controllers\Web\Auth\TechnicianRegistrationController;
 use App\Http\Controllers\Web\Customer\AppointmentProposalController as CustomerAppointmentProposalController;
@@ -69,19 +68,11 @@ Route::middleware('guest')->group(function (): void {
 
 /*
 |--------------------------------------------------------------------------
-| Authenticated User Routes (Email Verification, Logout, Profile, Geo Proxy)
+| Authenticated User Routes (Logout, Profile, Geo Proxy)
 |--------------------------------------------------------------------------
 */
 Route::middleware(['auth', 'active'])->group(function (): void {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
-
-    Route::get('/email/verify', [EmailVerificationController::class, 'notice'])->name('verification.notice');
-    Route::get('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
-        ->middleware(['signed', 'throttle:6,1'])
-        ->name('verification.verify');
-    Route::post('/email/verification-notification', [EmailVerificationController::class, 'resend'])
-        ->middleware('throttle:6,1')
-        ->name('verification.send');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
@@ -104,7 +95,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
 */
 Route::prefix('admin')
     ->name('admin.')
-    ->middleware(['auth', 'active', 'verified', 'role:admin'])
+    ->middleware(['auth', 'active', 'role:admin'])
     ->group(function (): void {
         Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
 
@@ -216,7 +207,7 @@ Route::prefix('admin')
 */
 Route::prefix('customer')
     ->name('customer.')
-    ->middleware(['auth', 'active', 'verified', 'role:customer'])
+    ->middleware(['auth', 'active', 'role:customer'])
     ->group(function (): void {
         Route::get('/dashboard', [CustomerDashboardController::class, 'index'])->name('dashboard');
         Route::resource('worksites', CustomerWorksiteController::class);
@@ -258,7 +249,7 @@ Route::prefix('customer')
 */
 Route::prefix('technician')
     ->name('technician.')
-    ->middleware(['auth', 'active', 'verified', 'role:technician'])
+    ->middleware(['auth', 'active', 'role:technician'])
     ->group(function (): void {
         Route::get('/dashboard', [TechnicianDashboardController::class, 'index'])->name('dashboard');
 

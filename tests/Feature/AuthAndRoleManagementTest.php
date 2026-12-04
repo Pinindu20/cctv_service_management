@@ -14,11 +14,9 @@ use Database\Seeders\AdminUserSeeder;
 use Database\Seeders\GeoLocationSeeder;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Database\Seeders\TechnicianPositionSeeder;
-use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Facades\URL;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -58,10 +56,9 @@ class AuthAndRoleManagementTest extends TestCase
         $admins = User::query()->where('email', 'initial.admin@example.com')->get();
         $this->assertCount(1, $admins);
         $this->assertTrue($admins->first()->isAdmin());
-        $this->assertTrue($admins->first()->hasVerifiedEmail());
     }
 
-    public function test_customer_registration_creates_profile_sequential_code_and_unverified_account(): void
+    public function test_customer_registration_creates_profile_and_sequential_code(): void
     {
         Notification::fake();
 
@@ -73,13 +70,12 @@ class AuthAndRoleManagementTest extends TestCase
             'password_confirmation' => 'Secret1234',
         ]);
 
-        $response->assertRedirect(route('verification.notice'));
+        $response->assertRedirect(route('customer.dashboard'));
 
         $user = User::query()->where('email', 'nimal@example.com')->firstOrFail();
         $this->assertTrue($user->isCustomer());
-        $this->assertFalse($user->hasVerifiedEmail());
         $this->assertSame('CUS-000001', $user->customerProfile->customer_code);
-        Notification::assertSentTo($user, VerifyEmail::class);
+        Notification::assertNothingSent();
 
         // Second customer via API gets CUS-000002
         $apiResponse = $this->postJson('/api/v1/auth/register/customer', [
@@ -109,7 +105,6 @@ class AuthAndRoleManagementTest extends TestCase
         ])->assertCreated();
 
         $customerOne = User::query()->where('email', 'c1@example.com')->firstOrFail();
-        $customerOne->markEmailAsVerified();
 
         $this->postJson('/api/v1/auth/register/customer', [
             'name' => 'Customer Two',
@@ -120,7 +115,6 @@ class AuthAndRoleManagementTest extends TestCase
         ])->assertCreated();
 
         $customerTwo = User::query()->where('email', 'c2@example.com')->firstOrFail();
-        $customerTwo->markEmailAsVerified();
 
         // Customer One creates two worksites via web
         $this->actingAs($customerOne)->post(route('customer.worksites.store'), [
@@ -175,7 +169,7 @@ class AuthAndRoleManagementTest extends TestCase
             'password_confirmation' => 'TechPass123',
         ]);
 
-        $response->assertRedirect(route('verification.notice'));
+        $response->assertRedirect(route('technician.dashboard'));
 
         $techUser = User::query()->where('email', 'ruwan@example.com')->firstOrFail();
         $techProfile = $techUser->technicianProfile;
@@ -183,8 +177,6 @@ class AuthAndRoleManagementTest extends TestCase
         $this->assertTrue($techUser->isTechnician());
         $this->assertSame(TechnicianApprovalStatus::Pending, $techProfile->approval_status);
         $this->assertSame('TECH-000001', $techProfile->employee_code);
-
-        $techUser->markEmailAsVerified();
 
         // Pending technician can view dashboard but cannot access approved-technician routes
         $this->actingAs($techUser)->get(route('technician.dashboard'))->assertOk()->assertSee('Pending Administrator Approval');
@@ -207,7 +199,7 @@ class AuthAndRoleManagementTest extends TestCase
             ->assertJsonPath('data.approved', true);
     }
 
-    public function test_role_based_login_redirects_and_email_verification_flow(): void
+    public function test_role_based_login_redirects_directly_to_dashboard(): void
     {
         $admin = User::factory()->withRole(UserRole::Admin)->create([
             'email' => 'boss@example.com',
@@ -221,27 +213,16 @@ class AuthAndRoleManagementTest extends TestCase
 
         $this->post(route('logout'))->assertRedirect(route('login'));
 
-        $unverifiedCustomer = User::factory()->withRole(UserRole::Customer)->unverified()->create([
+        $customer = User::factory()->withRole(UserRole::Customer)->unverified()->create([
             'phone' => '0775551122',
             'password' => 'Secret1234',
         ]);
 
-        // Mobile login works and redirects unverified user to verification notice
+        // Mobile login works and redirects directly to customer dashboard
         $this->post(route('login.store'), [
             'identifier' => '0775551122',
             'password' => 'Secret1234',
-        ])->assertRedirect(route('verification.notice'));
-
-        $verifyUrl = URL::temporarySignedRoute(
-            'verification.verify',
-            now()->addMinutes(30),
-            ['id' => $unverifiedCustomer->id, 'hash' => sha1($unverifiedCustomer->getEmailForVerification())]
-        );
-
-        $this->actingAs($unverifiedCustomer)->get($verifyUrl)
-            ->assertRedirect(route('customer.dashboard'));
-
-        $this->assertTrue($unverifiedCustomer->fresh()->hasVerifiedEmail());
+        ])->assertRedirect(route('customer.dashboard'));
     }
 
     public function test_password_reset_change_password_and_profile_management(): void

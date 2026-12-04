@@ -43,7 +43,6 @@
                     <tr>
                         <th class="px-5 py-3">User</th>
                         <th class="px-5 py-3">Role / Code</th>
-                        <th class="px-5 py-3">Verification</th>
                         <th class="px-5 py-3">Account</th>
                         <th class="px-5 py-3">Technician Status</th>
                         <th class="px-5 py-3 text-right">Actions</th>
@@ -63,11 +62,6 @@
                             @elseif ($account->technicianProfile)
                                 <span class="block mt-1 font-mono text-[11px] text-slate-500">{{ $account->technicianProfile->employee_code }}</span>
                             @endif
-                        </td>
-                        <td class="px-5 py-3.5">
-                            <x-ui.badge :variant="$account->hasVerifiedEmail() ? 'success' : 'warning'">
-                                {{ $account->hasVerifiedEmail() ? 'Verified' : 'Unverified' }}
-                            </x-ui.badge>
                         </td>
                         <td class="px-5 py-3.5">
                             <x-ui.badge :variant="$account->is_active ? 'success' : 'danger'" dot>

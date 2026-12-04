@@ -2,7 +2,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {{-- Profile Details --}}
         <div class="lg:col-span-2">
-            <x-ui.card title="Account & Profile Details" subtitle="Changes to your email address will require re-verification">
+            <x-ui.card title="Account & Profile Details" subtitle="Update your contact and profile information">
                 <form
                     method="POST"
                     action="{{ route('profile.update') }}"
@@ -89,12 +89,6 @@
                         <span class="text-slate-500">Account State</span>
                         <x-ui.badge :variant="$user->is_active ? 'success' : 'danger'" dot>
                             {{ $user->is_active ? 'Active' : 'Deactivated' }}
-                        </x-ui.badge>
-                    </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-500">Email Verification</span>
-                        <x-ui.badge :variant="$user->hasVerifiedEmail() ? 'success' : 'warning'">
-                            {{ $user->hasVerifiedEmail() ? 'Verified' : 'Unverified' }}
                         </x-ui.badge>
                     </div>
                 </div>

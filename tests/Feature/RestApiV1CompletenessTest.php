@@ -165,7 +165,7 @@ class RestApiV1CompletenessTest extends TestCase
 
         $admin = User::factory()->withRole(UserRole::Admin)->create();
 
-        // 1. Register & Verify Customer & Technician via API
+        // 1. Register Customer & Technician via API
         $this->postJson('/api/v1/auth/register/customer', [
             'name' => 'Kamal Silva',
             'email' => 'kamal@example.com',
@@ -174,7 +174,6 @@ class RestApiV1CompletenessTest extends TestCase
             'password_confirmation' => 'Pass12345!',
         ])->assertCreated();
         $customerUser = User::query()->where('email', 'kamal@example.com')->firstOrFail();
-        $customerUser->markEmailAsVerified();
 
         $this->postJson('/api/v1/auth/register/technician', [
             'name' => 'Saman Kumara',
@@ -189,7 +188,6 @@ class RestApiV1CompletenessTest extends TestCase
             'password_confirmation' => 'Pass12345!',
         ])->assertCreated();
         $techUser = User::query()->where('email', 'saman@example.com')->firstOrFail();
-        $techUser->markEmailAsVerified();
         $techUser->technicianProfile->update([
             'approval_status' => TechnicianApprovalStatus::Approved,
             'duty_status' => TechnicianDutyStatus::Available,

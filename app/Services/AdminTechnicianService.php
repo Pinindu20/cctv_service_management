@@ -31,7 +31,6 @@ class AdminTechnicianService
                 'guard_name' => 'web',
             ]);
 
-            $markVerified = (bool) ($data['mark_email_verified'] ?? true);
             $autoApprove = (bool) ($data['approve_immediately'] ?? true);
 
             $user = User::query()->create([
@@ -42,7 +41,6 @@ class AdminTechnicianService
                 'password' => $data['password'],
                 'avatar_path' => $avatarMeta['file_path'] ?? null,
                 'is_active' => (bool) ($data['is_active'] ?? true),
-                'email_verified_at' => $markVerified ? now() : null,
             ]);
 
             $user->syncRoles([$role]);
@@ -72,7 +70,6 @@ class AdminTechnicianService
 
         DB::transaction(function () use ($technician, $data, $newAvatarMeta): void {
             $user = $technician->user;
-            $emailChanged = array_key_exists('email', $data) && $data['email'] !== $user->email;
 
             $user->fill([
                 'name' => $data['name'] ?? $user->name,
@@ -82,10 +79,6 @@ class AdminTechnicianService
 
             if ($newAvatarMeta) {
                 $user->avatar_path = $newAvatarMeta['file_path'];
-            }
-
-            if ($emailChanged) {
-                $user->email_verified_at = null;
             }
 
             $user->save();

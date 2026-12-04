@@ -73,10 +73,6 @@
                         <span>Approve Immediately</span>
                     </label>
                     <label class="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                        <input type="checkbox" name="mark_email_verified" value="1" checked class="rounded border-slate-300 text-brand-600">
-                        <span>Mark Email Verified</span>
-                    </label>
-                    <label class="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
                         <input type="checkbox" name="is_active" value="1" checked class="rounded border-slate-300 text-brand-600">
                         <span>Account Active</span>
                     </label>
