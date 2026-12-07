@@ -70,7 +70,7 @@ class ComplaintService
             $tz = config('app.timezone', 'Asia/Colombo');
             $now = now($tz);
             $slaHours = (int) ($priority->sla_resolution_hours ?: $serviceType->default_sla_hours ?: 24);
-            $isOpenForAcceptance = (bool) ($data['is_open_for_acceptance'] ?? false);
+            $isOpenForAcceptance = (bool) ($data['is_open_for_acceptance'] ?? true);
 
             $complaint = Complaint::query()->create([
                 'complaint_number' => $this->codeGenerator->nextComplaintCode(),
