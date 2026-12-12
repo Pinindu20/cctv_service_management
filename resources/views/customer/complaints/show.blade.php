@@ -311,6 +311,7 @@
                         <p id="customer-tracking-coords-text" class="text-[11px] text-slate-500 mt-1 mb-3">Coordinates appear only when technician is On The Way or your visit is approaching.</p>
                         <div
                             id="customer-live-tracking-map"
+                            data-complaint-id="{{ $complaint->id }}"
                             data-poll-url="{{ route('customer.complaints.tracking', $complaint) }}"
                             data-poll-seconds="{{ config('service_management.tracking.update_interval_seconds', 15) }}"
                             class="w-full h-56 rounded-xl border border-slate-200 bg-slate-50 z-0"

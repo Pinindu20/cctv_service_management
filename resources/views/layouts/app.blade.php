@@ -7,19 +7,54 @@
     $user = auth()->user();
     $roleEnum = $user?->roleEnum();
     $unreadNotificationCount = $user ? $user->unreadNotifications()->count() : 0;
-    $openJobsCount = $user?->isTechnician()
-        ? \App\Models\Complaint::query()
-            ->where('is_open_for_acceptance', true)
-            ->whereIn('current_status', \App\Enums\ComplaintStatus::openForAcceptanceStatuses())
-            ->whereDoesntHave('activeAssignment')
-            ->count()
+    $openJobsCount = $user
+        ? (\App\Http\Controllers\Web\NotificationFeedController::openJobsCountForUser($user) ?? 0)
         : 0;
+    $initialNotifications = $user
+        ? \App\Http\Controllers\Web\NotificationFeedController::recentForUser($user)
+        : [];
     $notificationsIndexRoute = match (true) {
         $user?->isAdmin() => route('admin.notifications.index'),
         $user?->isCustomer() => route('customer.notifications.index'),
         $user?->isTechnician() => route('technician.notifications.index'),
         default => null,
     };
+
+    $route = request()->route();
+    $routeName = (string) ($route?->getName() ?? '');
+    $pageScope = match (true) {
+        str_ends_with($routeName, '.dashboard') => 'dashboard',
+        str_contains($routeName, '.complaints.') => 'complaints',
+        str_contains($routeName, '.appointments.') => 'appointments',
+        str_contains($routeName, '.visits.') => 'visits',
+        str_contains($routeName, '.reports.') => 'reports',
+        str_contains($routeName, '.users.') => 'users',
+        str_contains($routeName, '.customers.') => 'customers',
+        str_contains($routeName, '.technicians.') => 'technicians',
+        str_contains($routeName, '.worksites.') => 'worksites',
+        str_contains($routeName, '.assets.') => 'assets',
+        str_contains($routeName, '.availability.') => 'availability',
+        str_contains($routeName, '.feedback.') => 'feedback',
+        str_contains($routeName, '.tracking.') => 'tracking',
+        str_contains($routeName, '.analytics.') => 'analytics',
+        str_contains($routeName, '.categories.') => 'categories',
+        str_contains($routeName, '.materials.') => 'materials',
+        str_contains($routeName, '.districts.') => 'districts',
+        str_contains($routeName, '.positions.') => 'positions',
+        default => '',
+    };
+    $entityParam = $route?->parameter('complaint')
+        ?? $route?->parameter('visit')
+        ?? $route?->parameter('report')
+        ?? $route?->parameter('customer')
+        ?? $route?->parameter('technician')
+        ?? $route?->parameter('worksite')
+        ?? $route?->parameter('asset');
+    $pageEntityId = $entityParam instanceof \Illuminate\Database\Eloquent\Model
+        ? (string) $entityParam->getKey()
+        : (is_scalar($entityParam) ? (string) $entityParam : '');
+    $pageIsForm = (str_ends_with($routeName, '.create') || str_ends_with($routeName, '.edit')) ? '1' : '0';
+    $pageLivewire = $routeName === 'admin.dashboard' ? 'admin.dashboard' : '';
 
     $adminNavGroups = [
         [
@@ -41,6 +76,7 @@
                 ['label' => 'Technician Positions', 'icon' => 'award', 'href' => route('admin.positions.index'), 'active' => request()->routeIs('admin.positions.*')],
                 ['label' => 'Districts & Towns', 'icon' => 'map', 'href' => route('admin.districts.index'), 'active' => request()->routeIs('admin.districts.*')],
                 ['label' => 'Equipment & Assets', 'icon' => 'cctv', 'href' => route('admin.assets.index'), 'active' => request()->routeIs('admin.assets.*')],
+                ['label' => 'Materials', 'icon' => 'package', 'href' => route('admin.materials.index'), 'active' => request()->routeIs('admin.materials.*')],
             ],
         ],
         [
@@ -73,11 +109,15 @@
 <body
     class="h-full text-slate-800 antialiased"
     @if ($user)
-        data-notifications-feed-url="{{ route('notifications.live-feed') }}"
+        data-user-id="{{ $user->id }}"
+        data-user-role="{{ $roleEnum?->value ?? '' }}"
         data-notifications-read-all-url="{{ route('notifications.ajax.read-all') }}"
         data-notifications-index-url="{{ $notificationsIndexRoute }}"
     @endif
 >
+    @if ($user)
+        <script type="application/json" id="nw-initial-notifications">@json($initialNotifications)</script>
+    @endif
     <div
         x-data="{
             sidebarOpen: false,
@@ -376,7 +416,7 @@
                         <div class="relative" id="nw-live-bell-root" x-data="{ open: false }" x-on:keydown.escape.window="open = false" x-on:click.outside="open = false">
                             <button
                                 type="button"
-                                x-on:click="open = !open; if (open) window.nwNotifications?.refresh()"
+                                x-on:click="open = !open"
                                 class="relative inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-navy-950 hover:bg-slate-50 transition-colors cursor-pointer"
                                 aria-label="Notifications"
                                 title="Live Notifications"
@@ -451,7 +491,15 @@
             <x-ui.toaster />
 
             {{-- Page Body --}}
-            <main id="nw-main-content" data-ajax-has-errors="{{ $errors->any() ? '1' : '0' }}" class="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl w-full mx-auto">
+            <main
+                id="nw-main-content"
+                data-ajax-has-errors="{{ $errors->any() ? '1' : '0' }}"
+                data-page-scope="{{ $pageScope }}"
+                data-page-entity-id="{{ $pageEntityId }}"
+                data-page-is-form="{{ $pageIsForm }}"
+                data-page-livewire="{{ $pageLivewire }}"
+                class="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl w-full mx-auto"
+            >
                 {{ $slot ?? '' }}
                 @yield('content')
             </main>

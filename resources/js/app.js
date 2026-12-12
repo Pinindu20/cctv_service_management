@@ -4,6 +4,7 @@ import './map-picker';
 import './live-tracking';
 import './searchable-select';
 import './notifications-live';
+import './realtime-sync';
 import './ajax-actions';
 import { createIcons, icons } from 'lucide';
 

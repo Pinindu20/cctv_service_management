@@ -11,6 +11,7 @@ use App\Http\Resources\V1\AppointmentSummaryResource;
 use App\Http\Resources\V1\ServiceReportResource;
 use App\Models\ServiceVisit;
 use App\Services\FieldMaintenanceService;
+use App\Services\MaterialService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -114,9 +115,31 @@ class VisitExecutionController extends Controller
 
     public function addMaterial(StoreVisitMaterialRequest $request, ServiceVisit $visit): JsonResponse
     {
-        $material = $this->maintenanceService->addMaterial($visit, $request->validated());
+        $material = $this->maintenanceService->addMaterial($visit, $request->validated(), $request->user());
 
         return $this->createdResponse($material, 'Used material added.');
+    }
+
+    public function storeCatalogMaterial(Request $request, MaterialService $materialService): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:150'],
+            'part_code' => ['nullable', 'string', 'max:60'],
+            'default_unit' => ['nullable', 'string', 'max:30'],
+            'default_unit_cost' => ['nullable', 'numeric', 'min:0', 'max:9999999.99'],
+            'description' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $material = $materialService->findOrCreateByName($validated, $request->user());
+
+        return $this->createdResponse([
+            'id' => $material->id,
+            'name' => $material->name,
+            'part_code' => $material->part_code,
+            'default_unit' => $material->default_unit,
+            'default_unit_cost' => $material->default_unit_cost,
+            'description' => $material->description,
+        ], 'Material added to catalog.');
     }
 
     public function complete(SubmitServiceReportRequest $request, ServiceVisit $visit): JsonResponse

@@ -7,10 +7,12 @@ use App\Http\Requests\Maintenance\AddVisitProgressRequest;
 use App\Http\Requests\Maintenance\StoreVisitMaterialRequest;
 use App\Http\Requests\Maintenance\SubmitServiceReportRequest;
 use App\Http\Requests\Maintenance\UploadVisitPhotosRequest;
+use App\Models\Material;
 use App\Models\ServiceReportAttachment;
 use App\Models\ServiceReportMaterial;
 use App\Models\ServiceVisit;
 use App\Services\FieldMaintenanceService;
+use App\Services\MaterialService;
 use App\Services\ServiceReportPdfService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -46,7 +48,12 @@ class VisitExecutionController extends Controller
             'report.materials',
         ]);
 
-        return view('technician.visits.show', compact('visit'));
+        $catalogMaterials = Material::query()
+            ->active()
+            ->orderBy('name')
+            ->get(['id', 'name', 'part_code', 'default_unit', 'default_unit_cost']);
+
+        return view('technician.visits.show', compact('visit', 'catalogMaterials'));
     }
 
     public function markEnRoute(Request $request, ServiceVisit $visit): RedirectResponse
@@ -130,9 +137,24 @@ class VisitExecutionController extends Controller
 
     public function addMaterial(StoreVisitMaterialRequest $request, ServiceVisit $visit): RedirectResponse
     {
-        $this->maintenanceService->addMaterial($visit, $request->validated());
+        $this->maintenanceService->addMaterial($visit, $request->validated(), $request->user());
 
         return back()->with('success', 'Material added to job sheet.');
+    }
+
+    public function storeCatalogMaterial(Request $request, MaterialService $materialService): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:150'],
+            'part_code' => ['nullable', 'string', 'max:60'],
+            'default_unit' => ['nullable', 'string', 'max:30'],
+            'default_unit_cost' => ['nullable', 'numeric', 'min:0', 'max:9999999.99'],
+            'description' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $material = $materialService->findOrCreateByName($validated, $request->user());
+
+        return back()->with('success', "Material '{$material->name}' added to catalog.");
     }
 
     public function removeMaterial(ServiceVisit $visit, ServiceReportMaterial $material): RedirectResponse

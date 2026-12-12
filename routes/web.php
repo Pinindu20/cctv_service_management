@@ -10,6 +10,7 @@ use App\Http\Controllers\Web\Admin\CustomerController as AdminCustomerController
 use App\Http\Controllers\Web\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Web\Admin\DistrictController as AdminDistrictController;
 use App\Http\Controllers\Web\Admin\LiveTrackingController as AdminLiveTrackingController;
+use App\Http\Controllers\Web\Admin\MaterialController as AdminMaterialController;
 use App\Http\Controllers\Web\Admin\ModulePlaceholderController;
 use App\Http\Controllers\Web\Admin\NotificationController as AdminNotificationController;
 use App\Http\Controllers\Web\Admin\ServiceReportController as AdminServiceReportController;
@@ -82,8 +83,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::get('/geo/search', [LookupController::class, 'geocodeSearch'])->name('geo.search');
     Route::get('/geo/reverse', [LookupController::class, 'reverseGeocode'])->name('geo.reverse');
 
-    // Live in-app notifications feed & AJAX read actions
-    Route::get('/notifications/live-feed', [NotificationFeedController::class, 'feed'])->name('notifications.live-feed');
+    // AJAX notification read actions (real-time delivery handled via Laravel Reverb)
     Route::patch('/notifications/{notificationId}/ajax-read', [NotificationFeedController::class, 'markRead'])->name('notifications.ajax.read');
     Route::post('/notifications/ajax-read-all', [NotificationFeedController::class, 'markAllRead'])->name('notifications.ajax.read-all');
 });
@@ -156,6 +156,13 @@ Route::prefix('admin')
         Route::put('/service-types/{serviceType}', [AdminComplaintCatalogController::class, 'updateServiceType'])->name('service-types.update');
         Route::patch('/service-types/{serviceType}/toggle', [AdminComplaintCatalogController::class, 'toggleServiceType'])->name('service-types.toggle');
         Route::delete('/service-types/{serviceType}', [AdminComplaintCatalogController::class, 'destroyServiceType'])->name('service-types.destroy');
+
+        // Materials Catalog
+        Route::get('/materials', [AdminMaterialController::class, 'index'])->name('materials.index');
+        Route::post('/materials', [AdminMaterialController::class, 'store'])->name('materials.store');
+        Route::put('/materials/{material}', [AdminMaterialController::class, 'update'])->name('materials.update');
+        Route::patch('/materials/{material}/toggle', [AdminMaterialController::class, 'toggleActive'])->name('materials.toggle');
+        Route::delete('/materials/{material}', [AdminMaterialController::class, 'destroy'])->name('materials.destroy');
 
         // Complaint Management
         Route::get('/complaints', [AdminComplaintController::class, 'index'])->name('complaints.index');
@@ -288,6 +295,7 @@ Route::prefix('technician')
             Route::delete('/visits/{visit}/photos/{attachment}', [TechnicianVisitExecutionController::class, 'deletePhoto'])->name('visits.photos.destroy');
             Route::post('/visits/{visit}/materials', [TechnicianVisitExecutionController::class, 'addMaterial'])->name('visits.materials.store');
             Route::delete('/visits/{visit}/materials/{material}', [TechnicianVisitExecutionController::class, 'removeMaterial'])->name('visits.materials.destroy');
+            Route::post('/materials', [TechnicianVisitExecutionController::class, 'storeCatalogMaterial'])->name('materials.store');
             Route::post('/visits/{visit}/complete', [TechnicianVisitExecutionController::class, 'complete'])->name('visits.complete');
             Route::get('/visits/{visit}/report/pdf', [TechnicianVisitExecutionController::class, 'downloadReportPdf'])->name('visits.report.pdf');
         });

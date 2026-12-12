@@ -274,14 +274,92 @@
                 </div>
 
                 @if (! $visit->report && $visit->status !== \App\Enums\ServiceVisitStatus::Cancelled)
-                    <form method="POST" action="{{ route('technician.visits.materials.store', $visit) }}" class="space-y-3 pt-3 border-t border-slate-100">
+                    <form
+                        method="POST"
+                        action="{{ route('technician.visits.materials.store', $visit) }}"
+                        class="space-y-3 pt-3 border-t border-slate-100"
+                        x-data="{
+                            addNewMode: {{ old('save_to_catalog') ? 'true' : 'false' }},
+                            selectedMaterialId: '{{ old('material_id', '') }}',
+                            unit: '{{ old('unit', 'pcs') }}',
+                            partCode: '{{ old('part_code', '') }}',
+                            unitCost: '{{ old('unit_cost', '') }}',
+                            catalog: @js($catalogMaterials->map(fn ($m) => [
+                                'id' => (string) $m->id,
+                                'name' => $m->name,
+                                'part_code' => $m->part_code ?? '',
+                                'default_unit' => $m->default_unit ?: 'pcs',
+                                'default_unit_cost' => $m->default_unit_cost !== null ? (string) $m->default_unit_cost : '',
+                            ])->values()),
+                            onSelectMaterial(id) {
+                                const found = this.catalog.find(m => m.id === String(id));
+                                if (found) {
+                                    this.unit = found.default_unit || 'pcs';
+                                    this.partCode = found.part_code || '';
+                                    this.unitCost = found.default_unit_cost || '';
+                                }
+                            },
+                            toggleMode(newMode) {
+                                this.addNewMode = newMode;
+                                if (newMode) {
+                                    this.selectedMaterialId = '';
+                                }
+                            }
+                        }"
+                    >
                         @csrf
-                        <x-ui.input label="Material Name" name="material_name" placeholder="e.g. Cat6 Outdoor UTP Cable" required />
+                        <div x-show="!addNewMode" class="space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <label for="material_id" class="block text-sm font-medium text-navy-900">Material <span class="text-rose-500">*</span></label>
+                                <button type="button" x-on:click="toggleMode(true)" class="text-xs font-semibold text-brand-600 hover:text-brand-700 cursor-pointer">+ Add New Material</button>
+                            </div>
+                            <select
+                                id="material_id"
+                                name="material_id"
+                                x-model="selectedMaterialId"
+                                x-on:change="onSelectMaterial($event.target.value)"
+                                :disabled="addNewMode"
+                                :required="!addNewMode"
+                                class="block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 shadow-2xs focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                            >
+                                <option value="">Select material...</option>
+                                @foreach ($catalogMaterials as $catalogItem)
+                                    <option value="{{ $catalogItem->id }}">
+                                        {{ $catalogItem->name }}@if($catalogItem->part_code) ({{ $catalogItem->part_code }})@endif
+                                    </option>
+                                @endforeach
+                            </select>
+                            @error('material_id')<p class="text-xs text-rose-600">{{ $message }}</p>@enderror
+                        </div>
+
+                        <div x-show="addNewMode" x-cloak class="space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <label for="new_material_name" class="block text-sm font-medium text-navy-900">New Material Name <span class="text-rose-500">*</span></label>
+                                <button type="button" x-on:click="toggleMode(false)" class="text-xs font-semibold text-slate-500 hover:text-navy-900 cursor-pointer">Select from list</button>
+                            </div>
+                            <input type="hidden" name="save_to_catalog" value="1" :disabled="!addNewMode">
+                            <input
+                                id="new_material_name"
+                                type="text"
+                                name="material_name"
+                                value="{{ old('material_name') }}"
+                                :disabled="!addNewMode"
+                                :required="addNewMode"
+                                placeholder="e.g., Cat6 Outdoor UTP Cable"
+                                class="block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 shadow-2xs focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                            />
+                            <p class="text-[11px] text-slate-500">This item will be saved to the materials catalog and added to this job.</p>
+                            @error('material_name')<p class="text-xs text-rose-600">{{ $message }}</p>@enderror
+                        </div>
+
                         <div class="grid grid-cols-2 gap-2">
                             <x-ui.input label="Quantity" name="quantity" type="number" step="0.01" min="0.01" value="1" required />
-                            <x-ui.input label="Unit" name="unit" value="pcs" placeholder="pcs / meters" required />
+                            <x-ui.input label="Unit" name="unit" x-model="unit" placeholder="pcs / meters" required />
                         </div>
-                        <x-ui.input label="Part Code (Optional)" name="part_code" placeholder="SKU / Model" />
+                        <div class="grid grid-cols-2 gap-2">
+                            <x-ui.input label="Part Code (Optional)" name="part_code" x-model="partCode" placeholder="SKU / Model" />
+                            <x-ui.input label="Unit Cost (Optional)" name="unit_cost" type="number" step="0.01" min="0" x-model="unitCost" placeholder="0.00" />
+                        </div>
                         <x-ui.input label="Notes (Optional)" name="notes" placeholder="Used for gate uplink..." />
                         <x-ui.button type="submit" size="sm" variant="outline" icon="plus" class="w-full justify-center">Add Material</x-ui.button>
                     </form>

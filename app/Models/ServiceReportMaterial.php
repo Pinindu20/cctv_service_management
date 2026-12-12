@@ -10,6 +10,7 @@ class ServiceReportMaterial extends Model
     protected $fillable = [
         'service_visit_id',
         'service_report_id',
+        'material_id',
         'material_name',
         'part_code',
         'quantity',
@@ -34,5 +35,10 @@ class ServiceReportMaterial extends Model
     public function serviceReport(): BelongsTo
     {
         return $this->belongsTo(ServiceReport::class);
+    }
+
+    public function material(): BelongsTo
+    {
+        return $this->belongsTo(Material::class);
     }
 }

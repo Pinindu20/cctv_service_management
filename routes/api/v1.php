@@ -35,6 +35,7 @@ Route::get('/technician-positions', [LookupController::class, 'technicianPositio
 Route::get('/complaint-categories', [LookupController::class, 'complaintCategories'])->name('complaint-categories.index');
 Route::get('/complaint-categories/{category}/service-types', [LookupController::class, 'serviceTypesByCategory'])->name('complaint-categories.service-types');
 Route::get('/complaint-priorities', [LookupController::class, 'complaintPriorities'])->name('complaint-priorities.index');
+Route::get('/materials', [LookupController::class, 'materials'])->name('materials.index');
 
 Route::prefix('auth')->name('auth.')->group(function (): void {
     Route::post('/login', [AuthController::class, 'login'])
@@ -167,6 +168,7 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api-general'])->group(fun
                     ->middleware('throttle:media-upload')
                     ->name('visits.photos.store');
                 Route::post('/visits/{visit}/materials', [TechnicianVisitExecutionApiController::class, 'addMaterial'])->name('visits.materials.store');
+                Route::post('/materials', [TechnicianVisitExecutionApiController::class, 'storeCatalogMaterial'])->name('materials.store');
                 Route::post('/visits/{visit}/complete', [TechnicianVisitExecutionApiController::class, 'complete'])->name('visits.complete');
 
                 Route::post('/jobs/{visit}/on-the-way', [TechnicianVisitExecutionApiController::class, 'markEnRoute'])->name('jobs.on-the-way');

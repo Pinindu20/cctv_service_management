@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Enums\NotificationEventType;
 use App\Enums\TechnicianApprovalStatus;
 use App\Enums\UserRole;
+use App\Events\UserNotificationReceived;
+use App\Events\UserNotificationStateUpdated;
 use App\Models\Complaint;
 use App\Models\ComplaintCategory;
 use App\Models\ComplaintPriority;
@@ -29,6 +31,7 @@ use Database\Seeders\RoleAndPermissionSeeder;
 use Database\Seeders\TechnicianPositionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -342,5 +345,83 @@ class NotificationSystemTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.notifications.index'))->assertOk()->assertSee('SLA Breach Alert');
         $this->actingAs($techUser)->get(route('technician.notifications.index'))->assertOk()->assertSee('Safety Protocol Reminder');
+    }
+
+    public function test_notifications_live_feed_polling_is_removed_and_reverb_events_broadcast(): void
+    {
+        Event::fake([
+            UserNotificationReceived::class,
+            UserNotificationStateUpdated::class,
+        ]);
+
+        $admin = User::factory()->withRole(UserRole::Admin)->create();
+        $customer = User::factory()->withRole(UserRole::Customer)->create();
+
+        // Legacy HTTP polling endpoint must not exist
+        $this->actingAs($admin)->get('/notifications/live-feed')->assertNotFound();
+
+        // Dispatching a database notification broadcasts UserNotificationReceived over private user channel
+        app(NotificationDispatchService::class)->sendToUser(
+            $customer,
+            NotificationEventType::ComplaintStatusChanged,
+            'Reverb Real-Time Alert',
+            'Notification delivered over WebSocket.',
+            ['source' => 'reverb-test']
+        );
+
+        Event::assertDispatched(UserNotificationReceived::class, function (UserNotificationReceived $event) use ($customer): bool {
+            $channels = array_map(fn ($c) => $c->name, $event->broadcastOn());
+            $payload = $event->broadcastWith();
+
+            return $event->userId === $customer->id
+                && in_array("private-App.Models.User.{$customer->id}", $channels, true)
+                && ($payload['notification']['title'] ?? null) === 'Reverb Real-Time Alert'
+                && ($payload['unread_count'] ?? null) === 1
+                && array_key_exists('open_jobs_count', $payload);
+        });
+
+        // Marking single read and read-all broadcast UserNotificationStateUpdated
+        $notificationId = $customer->notifications()->firstOrFail()->id;
+
+        $this->actingAs($customer)
+            ->patchJson(route('notifications.ajax.read', $notificationId))
+            ->assertOk()
+            ->assertJsonPath('unread_count', 0);
+
+        Event::assertDispatched(UserNotificationStateUpdated::class, function (UserNotificationStateUpdated $event) use ($customer, $notificationId): bool {
+            $channels = array_map(fn ($c) => $c->name, $event->broadcastOn());
+
+            return $event->userId === $customer->id
+                && in_array("private-App.Models.User.{$customer->id}", $channels, true)
+                && $event->action === 'read'
+                && $event->notificationId === $notificationId
+                && $event->unreadCount === 0;
+        });
+
+        app(NotificationDispatchService::class)->sendToUser(
+            $customer,
+            NotificationEventType::ComplaintStatusChanged,
+            'Second Alert',
+            'Second message.'
+        );
+
+        $this->actingAs($customer)
+            ->postJson(route('notifications.ajax.read-all'))
+            ->assertOk()
+            ->assertJsonPath('unread_count', 0);
+
+        Event::assertDispatched(UserNotificationStateUpdated::class, function (UserNotificationStateUpdated $event) use ($customer): bool {
+            return $event->userId === $customer->id
+                && $event->action === 'read_all'
+                && $event->unreadCount === 0;
+        });
+
+        // Initial notifications hydrate in Blade layout without polling URL
+        $this->actingAs($admin)
+            ->get(route('admin.notifications.index'))
+            ->assertOk()
+            ->assertSee('id="nw-initial-notifications"', false)
+            ->assertSee('data-user-id="'.$admin->id.'"', false)
+            ->assertDontSee('notifications/live-feed', false);
     }
 }

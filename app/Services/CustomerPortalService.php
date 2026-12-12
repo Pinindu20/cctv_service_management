@@ -5,12 +5,14 @@ namespace App\Services;
 use App\Enums\ComplaintStatus;
 use App\Enums\NotificationEventType;
 use App\Enums\ServiceVisitStatus;
+use App\Events\UserNotificationStateUpdated;
 use App\Exceptions\DomainException;
 use App\Models\Complaint;
 use App\Models\ComplaintFeedback;
 use App\Models\Customer;
 use App\Models\User;
 use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Facades\Log;
 
 class CustomerPortalService
 {
@@ -92,11 +94,41 @@ class CustomerPortalService
         $notification = $user->notifications()->findOrFail($notificationId);
         $notification->markAsRead();
 
+        try {
+            event(new UserNotificationStateUpdated(
+                $user->id,
+                'read',
+                $user->unreadNotifications()->count(),
+                $notification->id,
+            ));
+        } catch (\Throwable $e) {
+            Log::warning('Reverb notification state broadcast failed.', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
         return $notification;
     }
 
     public function markAllNotificationsRead(User $user): int
     {
-        return $user->unreadNotifications()->update(['read_at' => now()]);
+        $updated = $user->unreadNotifications()->update(['read_at' => now()]);
+
+        try {
+            event(new UserNotificationStateUpdated(
+                $user->id,
+                'read_all',
+                0,
+                null,
+            ));
+        } catch (\Throwable $e) {
+            Log::warning('Reverb notification state broadcast failed.', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        return $updated;
     }
 }

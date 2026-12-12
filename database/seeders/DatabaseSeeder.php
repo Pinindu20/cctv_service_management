@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
             GeoLocationSeeder::class,
             TechnicianPositionSeeder::class,
             ComplaintLookupSeeder::class,
+            MaterialSeeder::class,
             AdminUserSeeder::class,
         ]);
     }

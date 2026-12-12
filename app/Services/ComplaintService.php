@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ComplaintStatus;
 use App\Enums\NotificationEventType;
 use App\Exceptions\DomainException;
+use App\Http\Controllers\Web\NotificationFeedController;
 use App\Models\Complaint;
 use App\Models\ComplaintComment;
 use App\Models\ComplaintPriority;
@@ -148,6 +149,8 @@ class ComplaintService
             }
 
             $this->notifier->notifyAllTechniciansOfComplaint($freshCreated, $isOpenForAcceptance);
+
+            DB::afterCommit(static fn () => NotificationFeedController::broadcastOpenJobsCount());
 
             return $complaint->fresh([
                 'customer.user',
@@ -373,6 +376,7 @@ class ComplaintService
                     'Opened for technician self-acceptance.'
                 );
                 $this->notifier->notifyEligibleTechniciansOfOpenComplaint($updated->fresh(['worksite']));
+                DB::afterCommit(static fn () => NotificationFeedController::broadcastOpenJobsCount());
 
                 return $updated;
             }
@@ -381,6 +385,8 @@ class ComplaintService
             if ($open) {
                 $this->notifier->notifyEligibleTechniciansOfOpenComplaint($fresh);
             }
+
+            DB::afterCommit(static fn () => NotificationFeedController::broadcastOpenJobsCount());
 
             return $fresh;
         });

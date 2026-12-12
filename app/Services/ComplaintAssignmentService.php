@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ComplaintStatus;
 use App\Enums\NotificationEventType;
 use App\Exceptions\DomainException;
+use App\Http\Controllers\Web\NotificationFeedController;
 use App\Models\Complaint;
 use App\Models\ComplaintAssignment;
 use App\Models\Technician;
@@ -133,6 +134,8 @@ class ComplaintAssignmentService
                 );
             }
 
+            DB::afterCommit(static fn () => NotificationFeedController::broadcastOpenJobsCount());
+
             return $assignment->load('technician.user');
         });
     }
@@ -214,6 +217,8 @@ class ComplaintAssignmentService
                     true
                 );
             }
+
+            DB::afterCommit(static fn () => NotificationFeedController::broadcastOpenJobsCount());
 
             return $assignment->load('technician.user');
         });

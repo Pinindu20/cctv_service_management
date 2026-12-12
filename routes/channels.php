@@ -6,7 +6,19 @@ use App\Services\LocationTrackingService;
 use Illuminate\Support\Facades\Broadcast;
 
 Broadcast::channel('App.Models.User.{id}', function (User $user, $id): bool {
-    return (string) $user->id === (string) $id;
+    return $user->is_active && (string) $user->id === (string) $id;
+});
+
+Broadcast::channel('technicians.open-jobs', function (User $user): bool {
+    return $user->is_active && $user->isTechnician();
+});
+
+Broadcast::channel('admin.updates', function (User $user): bool {
+    return $user->is_active && $user->isAdmin();
+});
+
+Broadcast::channel('technicians.updates', function (User $user): bool {
+    return $user->is_active && $user->isTechnician();
 });
 
 Broadcast::channel('admin.technician-locations', function (User $user): bool {

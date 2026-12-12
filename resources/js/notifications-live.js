@@ -1,5 +1,5 @@
-const POLL_INTERVAL_MS = 10000;
 const SEEN_STORAGE_KEY = 'nw_seen_notification_ids';
+const MAX_CACHED_NOTIFICATIONS = 15;
 
 function dispatchToast(variant, title, message) {
     window.dispatchEvent(new CustomEvent('toast', {
@@ -22,6 +22,18 @@ function saveSeenIds(ids) {
         sessionStorage.setItem(SEEN_STORAGE_KEY, JSON.stringify(Array.from(ids).slice(0, 50)));
     } catch {
         // Ignore storage quota errors
+    }
+}
+
+function readInitialNotifications() {
+    const el = document.getElementById('nw-initial-notifications');
+    if (!el) return [];
+
+    try {
+        const parsed = JSON.parse(el.textContent || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
     }
 }
 
@@ -48,7 +60,8 @@ function updateOpenJobsBadges(count) {
 }
 
 function markRowAsReadInDom(notificationId) {
-    const row = document.querySelector(`[data-notification-row="${CSS.escape(notificationId)}"]`);
+    if (!notificationId) return;
+    const row = document.querySelector(`[data-notification-row="${CSS.escape(String(notificationId))}"]`);
     if (!row) return;
 
     row.dataset.unread = '0';
@@ -207,7 +220,7 @@ async function syncNotificationsPageContainerIfNeeded(items) {
         }
         window.renderLucideIcons?.();
     } catch {
-        // Silent retry on next poll
+        // Keep current DOM if partial sync fails
     }
 }
 
@@ -238,12 +251,12 @@ async function syncTechnicianQueueIfNeeded(prevOpenCount, nextOpenCount) {
 }
 
 function initLiveNotifications() {
-    const feedUrl = document.body?.dataset?.notificationsFeedUrl;
+    const userId = document.body?.dataset?.userId;
+    const userRole = document.body?.dataset?.userRole || '';
     const readAllUrl = document.body?.dataset?.notificationsReadAllUrl;
-    if (!feedUrl) return;
+    if (!userId) return;
 
-    let latestItems = [];
-    let isFetching = false;
+    let latestItems = readInitialNotifications();
     let lastOpenJobsCount = null;
 
     const initialBadge = document.querySelector('[data-open-jobs-badge]');
@@ -298,57 +311,89 @@ function initLiveNotifications() {
         }
     };
 
-    const refresh = async () => {
-        if (isFetching) return;
-        isFetching = true;
-        try {
-            const response = await window.axios.get(feedUrl, {
-                headers: { Accept: 'application/json' },
-            });
-            const data = response?.data;
-            if (!data) return;
+    // Hydrate bell list immediately from server-rendered JSON and seed seen IDs
+    renderBellList(latestItems, markSingleRead, touchNotification);
 
-            const items = Array.isArray(data.notifications) ? data.notifications : [];
-            latestItems = items;
-            updateUnreadBadges(data.unread_count ?? 0);
+    const existingSeen = getSeenIds();
+    if (existingSeen === null) {
+        saveSeenIds(new Set(latestItems.map((item) => String(item.id))));
+    }
 
-            if (data.open_jobs_count !== null && data.open_jobs_count !== undefined) {
-                const prevCount = lastOpenJobsCount;
-                lastOpenJobsCount = Number(data.open_jobs_count);
-                updateOpenJobsBadges(lastOpenJobsCount);
-                await syncTechnicianQueueIfNeeded(prevCount, lastOpenJobsCount);
-            }
+    const handleIncomingNotification = async (payload) => {
+        const incoming = payload?.notification;
+        if (!incoming || !incoming.id) return;
 
-            renderBellList(items, markSingleRead, touchNotification);
+        latestItems = [
+            incoming,
+            ...latestItems.filter((item) => String(item.id) !== String(incoming.id)),
+        ].slice(0, MAX_CACHED_NOTIFICATIONS);
 
-            const seen = getSeenIds();
-            const incomingIds = new Set(items.map((item) => String(item.id)));
-
-            if (seen === null) {
-                saveSeenIds(incomingIds);
-            } else {
-                const newlyArrivedUnread = items.filter(
-                    (item) => item.is_unread && !seen.has(String(item.id))
-                );
-                if (newlyArrivedUnread.length > 0) {
-                    newlyArrivedUnread.slice(0, 3).forEach((item) => {
-                        dispatchToast('info', item.title || 'New Notification', item.message || 'You have a new update.');
-                    });
-                    newlyArrivedUnread.forEach((item) => seen.add(String(item.id)));
-                    saveSeenIds(seen);
-                }
-            }
-
-            await syncNotificationsPageContainerIfNeeded(items);
-        } catch {
-            // Keep polling quietly on transient errors
-        } finally {
-            isFetching = false;
+        if (payload.unread_count !== undefined && payload.unread_count !== null) {
+            updateUnreadBadges(payload.unread_count);
         }
+
+        if (payload.open_jobs_count !== undefined && payload.open_jobs_count !== null) {
+            const prevCount = lastOpenJobsCount;
+            lastOpenJobsCount = Number(payload.open_jobs_count);
+            updateOpenJobsBadges(lastOpenJobsCount);
+            await syncTechnicianQueueIfNeeded(prevCount, lastOpenJobsCount);
+        }
+
+        renderBellList(latestItems, markSingleRead, touchNotification);
+
+        const seen = getSeenIds() ?? new Set();
+        const incomingId = String(incoming.id);
+        if (incoming.is_unread && !seen.has(incomingId)) {
+            dispatchToast('info', incoming.title || 'New Notification', incoming.message || 'You have a new update.');
+            seen.add(incomingId);
+            saveSeenIds(seen);
+        }
+
+        await syncNotificationsPageContainerIfNeeded(latestItems);
     };
 
+    const handleStateUpdated = (payload) => {
+        if (!payload) return;
+
+        if (payload.unread_count !== undefined && payload.unread_count !== null) {
+            updateUnreadBadges(payload.unread_count);
+        }
+
+        if (payload.action === 'read' && payload.notification_id) {
+            markRowAsReadInDom(payload.notification_id);
+            latestItems = latestItems.map((item) => (
+                String(item.id) === String(payload.notification_id)
+                    ? { ...item, is_unread: false }
+                    : item
+            ));
+        } else if (payload.action === 'read_all') {
+            markAllRowsAsReadInDom();
+            latestItems = latestItems.map((item) => ({ ...item, is_unread: false }));
+        }
+
+        renderBellList(latestItems, markSingleRead, touchNotification);
+    };
+
+    const handleOpenJobsUpdated = async (payload) => {
+        if (payload?.open_jobs_count === undefined || payload?.open_jobs_count === null) return;
+        const prevCount = lastOpenJobsCount;
+        lastOpenJobsCount = Number(payload.open_jobs_count);
+        updateOpenJobsBadges(lastOpenJobsCount);
+        await syncTechnicianQueueIfNeeded(prevCount, lastOpenJobsCount);
+    };
+
+    if (window.Echo) {
+        window.Echo.private(`App.Models.User.${userId}`)
+            .listen('.notification.received', handleIncomingNotification)
+            .listen('.notification.state.updated', handleStateUpdated);
+
+        if (userRole === 'technician') {
+            window.Echo.private('technicians.open-jobs')
+                .listen('.technician.open-jobs.updated', handleOpenJobsUpdated);
+        }
+    }
+
     window.nwNotifications = {
-        refresh,
         markSingleRead,
         markAllRead,
     };
@@ -417,7 +462,6 @@ function initLiveNotifications() {
                 broadcastForm.reset();
                 window.initSearchableSelects?.(broadcastForm);
                 dispatchToast('success', 'Broadcast Sent', response?.data?.message || 'Message dispatched.');
-                refresh();
             } catch (err) {
                 const errors = err?.response?.data?.errors;
                 const firstErr = errors ? Object.values(errors).flat()[0] : null;
@@ -430,20 +474,6 @@ function initLiveNotifications() {
             }
         }
     }, true);
-
-    refresh();
-
-    setInterval(() => {
-        if (!document.hidden) {
-            refresh();
-        }
-    }, POLL_INTERVAL_MS);
-
-    document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) {
-            refresh();
-        }
-    });
 }
 
 document.addEventListener('DOMContentLoaded', initLiveNotifications);

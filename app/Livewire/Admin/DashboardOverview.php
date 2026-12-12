@@ -6,6 +6,7 @@ use App\Models\Technician;
 use App\Services\AdminDashboardService;
 use App\Services\UserManagementService;
 use Illuminate\View\View;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 class DashboardOverview extends Component
@@ -18,6 +19,7 @@ class DashboardOverview extends Component
         $this->dispatch('admin-charts-updated', charts: $dashboardService->getChartData($this->chartMonths));
     }
 
+    #[On('reverb-dashboard-refresh')]
     public function refreshDashboard(AdminDashboardService $dashboardService): void
     {
         $this->dispatch('admin-charts-updated', charts: $dashboardService->getChartData($this->chartMonths));

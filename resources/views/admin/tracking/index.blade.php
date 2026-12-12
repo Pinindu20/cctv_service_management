@@ -33,9 +33,10 @@
         </x-ui.card>
 
         {{-- Live Leaflet Map --}}
-        <x-ui.card title="Live Technician Fleet Map" subtitle="Polling every {{ $pollSeconds }}s · Stale threshold: {{ $staleThresholdMinutes }} mins · Channel: private-admin.technician-locations">
+        <x-ui.card title="Live Technician Fleet Map" subtitle="Real-time via Laravel Reverb · Stale threshold: {{ $staleThresholdMinutes }} mins · Channel: private-admin.technician-locations">
             <div
                 id="admin-live-tracking-map"
+                data-ajax-preserve
                 data-feed-url="{{ route('admin.tracking.feed', ['filter' => $filter, 'search' => $search]) }}"
                 data-poll-seconds="{{ $pollSeconds }}"
                 data-initial-technicians='@json($technicians)'

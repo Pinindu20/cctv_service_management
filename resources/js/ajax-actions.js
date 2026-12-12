@@ -104,6 +104,10 @@ function swapMainAndHeader(doc, targetUrl, options = {}) {
 
     currentMain.innerHTML = nextMain.innerHTML;
     currentMain.dataset.ajaxHasErrors = nextMain.dataset.ajaxHasErrors || '0';
+    currentMain.dataset.pageScope = nextMain.dataset.pageScope || '';
+    currentMain.dataset.pageEntityId = nextMain.dataset.pageEntityId || '';
+    currentMain.dataset.pageIsForm = nextMain.dataset.pageIsForm || '0';
+    currentMain.dataset.pageLivewire = nextMain.dataset.pageLivewire || '';
 
     if (samePath && preservedNodes.size > 0) {
         preservedNodes.forEach((oldNode, id) => {
@@ -141,7 +145,7 @@ function swapMainAndHeader(doc, targetUrl, options = {}) {
     window.initSearchableSelects?.(currentMain);
     window.initWorksiteMapPickers?.();
     window.initLiveTrackingMaps?.();
-    window.nwNotifications?.refresh();
+    window.dispatchEvent(new CustomEvent('nw:page-swapped', { detail: { url: targetUrl } }));
 }
 
 async function ajaxNavigate(url, options = {}) {
@@ -180,6 +184,45 @@ async function ajaxNavigate(url, options = {}) {
 }
 
 window.nwAjaxNavigate = ajaxNavigate;
+
+let isSilentRefreshInFlight = false;
+
+async function ajaxRefreshCurrentPage() {
+    if (isSilentRefreshInFlight) return;
+    isSilentRefreshInFlight = true;
+
+    try {
+        const response = await fetch(window.location.href, {
+            method: 'GET',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                Accept: 'text/html, application/xhtml+xml',
+            },
+            credentials: 'same-origin',
+        });
+
+        const finalUrl = response.url || window.location.href;
+        const finalPath = new URL(finalUrl, window.location.origin).pathname;
+        if (finalPath === '/login' || !response.ok) {
+            return;
+        }
+
+        const contentType = response.headers.get('content-type') || '';
+        if (!contentType.includes('text/html')) {
+            return;
+        }
+
+        const html = await response.text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        swapMainAndHeader(doc, finalUrl, { skipHistory: true, preserveScroll: true });
+    } catch {
+        // Ignore transient network errors on background WebSocket refresh
+    } finally {
+        isSilentRefreshInFlight = false;
+    }
+}
+
+window.nwAjaxRefreshCurrentPage = ajaxRefreshCurrentPage;
 
 function shouldInterceptPostForm(form, event) {
     if (event.defaultPrevented) return false;
@@ -269,13 +312,19 @@ function initAjaxActions() {
                 formData.append(event.submitter.name, event.submitter.value || '');
             }
 
+            const headers = {
+                'X-Requested-With': 'XMLHttpRequest',
+                Accept: 'text/html, application/xhtml+xml, application/json',
+            };
+            const socketId = window.Echo?.socketId?.();
+            if (socketId) {
+                headers['X-Socket-ID'] = socketId;
+            }
+
             const response = await fetch(form.action, {
                 method: 'POST',
                 body: formData,
-                headers: {
-                    'X-Requested-With': 'XMLHttpRequest',
-                    Accept: 'text/html, application/xhtml+xml, application/json',
-                },
+                headers,
                 credentials: 'same-origin',
             });
 
@@ -301,7 +350,6 @@ function initAjaxActions() {
                     return;
                 }
                 dispatchToast('success', 'Success', json?.message || 'Action completed.');
-                window.nwNotifications?.refresh();
                 return;
             }
 

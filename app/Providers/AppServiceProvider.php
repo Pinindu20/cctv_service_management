@@ -4,14 +4,35 @@ namespace App\Providers;
 
 use App\Models\Complaint;
 use App\Models\ComplaintAppointmentProposal;
+use App\Models\ComplaintAssignment;
 use App\Models\ComplaintAttachment;
+use App\Models\ComplaintCategory;
+use App\Models\ComplaintComment;
+use App\Models\ComplaintFeedback;
+use App\Models\ComplaintServiceType;
 use App\Models\Customer;
+use App\Models\CustomerAsset;
 use App\Models\CustomerContact;
 use App\Models\CustomerWorksite;
+use App\Models\District;
+use App\Models\Material;
 use App\Models\ServiceReport;
+use App\Models\ServiceReportAttachment;
+use App\Models\ServiceReportMaterial;
 use App\Models\ServiceVisit;
 use App\Models\Technician;
+use App\Models\TechnicianAvailability;
+use App\Models\TechnicianLeave;
+use App\Models\TechnicianPosition;
+use App\Models\TechnicianServiceArea;
+use App\Models\TechnicianSpecialAvailability;
+use App\Models\Town;
 use App\Models\User;
+use App\Observers\RealtimeModelObserver;
+use App\Services\RealtimeBroadcastService;
+use Illuminate\Database\Events\TransactionRolledBack;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use App\Policies\ComplaintAppointmentProposalPolicy;
 use App\Policies\ComplaintAttachmentPolicy;
 use App\Policies\ComplaintPolicy;
@@ -37,7 +58,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(RealtimeBroadcastService::class);
     }
 
     /**
@@ -59,6 +80,43 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(ComplaintAppointmentProposal::class, ComplaintAppointmentProposalPolicy::class);
         Gate::policy(ServiceVisit::class, ServiceVisitPolicy::class);
         Gate::policy(ServiceReport::class, ServiceReportPolicy::class);
+
+        Event::listen(TransactionRolledBack::class, function (): void {
+            if (DB::transactionLevel() === 0) {
+                app(RealtimeBroadcastService::class)->reset();
+            }
+        });
+
+        foreach ([
+            Complaint::class,
+            ComplaintAssignment::class,
+            ComplaintAppointmentProposal::class,
+            ComplaintComment::class,
+            ComplaintAttachment::class,
+            ComplaintFeedback::class,
+            ServiceVisit::class,
+            ServiceReport::class,
+            ServiceReportAttachment::class,
+            ServiceReportMaterial::class,
+            Technician::class,
+            TechnicianLeave::class,
+            TechnicianAvailability::class,
+            TechnicianSpecialAvailability::class,
+            TechnicianServiceArea::class,
+            Customer::class,
+            CustomerWorksite::class,
+            CustomerContact::class,
+            CustomerAsset::class,
+            User::class,
+            ComplaintCategory::class,
+            ComplaintServiceType::class,
+            District::class,
+            Town::class,
+            TechnicianPosition::class,
+            Material::class,
+        ] as $observedModel) {
+            $observedModel::observe(RealtimeModelObserver::class);
+        }
 
         Password::defaults(function () {
             return Password::min(8)->letters()->numbers();

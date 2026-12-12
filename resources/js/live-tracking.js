@@ -14,8 +14,6 @@ function initAdminLiveMap() {
     if (!container || container.dataset.initialized === 'true') return;
     container.dataset.initialized = 'true';
 
-    const feedUrl = container.dataset.feedUrl;
-    const pollSeconds = Number(container.dataset.pollSeconds || 15);
     const initialData = JSON.parse(container.dataset.initialTechnicians || '[]');
 
     const map = L.map(container).setView([7.8731, 80.7718], 8);
@@ -26,36 +24,47 @@ function initAdminLiveMap() {
 
     const markers = new Map();
 
+    const renderPopupHtml = (tech) => `
+        <div style="font-size:12px;line-height:1.4">
+            <strong>${tech.name || tech.technician_name || 'Technician'}</strong> (${tech.employee_code || ''})<br/>
+            Status: <strong>${tech.job_status_label || tech.duty_status_label || tech.job_status || 'Active'}</strong><br/>
+            Complaint: ${tech.assigned_complaint_number || tech.complaint_number || 'Standby'}<br/>
+            Updated: ${tech.last_updated_human || 'Just now'}
+        </div>
+    `;
+
+    const upsertMarker = (tech) => {
+        if (tech.latitude === null || tech.longitude === null || tech.latitude === undefined || tech.longitude === undefined) {
+            return null;
+        }
+
+        const id = String(tech.technician_id ?? tech.id);
+        const latLng = [Number(tech.latitude), Number(tech.longitude)];
+        const color = tech.tracking_status === 'stale'
+            ? '#d97706'
+            : (tech.tracking_status === 'offline' ? '#64748b' : '#059669');
+        const popupHtml = renderPopupHtml(tech);
+
+        if (markers.has(id)) {
+            const existing = markers.get(id);
+            existing.setLatLng(latLng).setIcon(createMarkerIcon(color)).setPopupContent(popupHtml);
+        } else {
+            const marker = L.marker(latLng, { icon: createMarkerIcon(color) }).addTo(map).bindPopup(popupHtml);
+            markers.set(id, marker);
+        }
+
+        return latLng;
+    };
+
     const syncMarkers = (items) => {
         const bounds = [];
         const activeIds = new Set();
 
         items.forEach((tech) => {
-            if (tech.latitude === null || tech.longitude === null) return;
-            activeIds.add(String(tech.id));
-            const latLng = [Number(tech.latitude), Number(tech.longitude)];
+            const latLng = upsertMarker(tech);
+            if (!latLng) return;
+            activeIds.add(String(tech.technician_id ?? tech.id));
             bounds.push(latLng);
-
-            const color = tech.tracking_status === 'live'
-                ? '#059669'
-                : (tech.tracking_status === 'stale' ? '#d97706' : '#64748b');
-
-            const popupHtml = `
-                <div style="font-size:12px;line-height:1.4">
-                    <strong>${tech.name || 'Technician'}</strong> (${tech.employee_code})<br/>
-                    Status: <strong>${tech.job_status_label || tech.duty_status_label}</strong><br/>
-                    Complaint: ${tech.assigned_complaint_number || 'Standby'}<br/>
-                    Updated: ${tech.last_updated_human}
-                </div>
-            `;
-
-            if (markers.has(String(tech.id))) {
-                const existing = markers.get(String(tech.id));
-                existing.setLatLng(latLng).setIcon(createMarkerIcon(color)).setPopupContent(popupHtml);
-            } else {
-                const marker = L.marker(latLng, { icon: createMarkerIcon(color) }).addTo(map).bindPopup(popupHtml);
-                markers.set(String(tech.id), marker);
-            }
         });
 
         markers.forEach((marker, id) => {
@@ -72,18 +81,26 @@ function initAdminLiveMap() {
 
     syncMarkers(initialData);
 
-    const pollFeed = async () => {
-        try {
-            const response = await window.axios.get(feedUrl);
-            if (response?.data?.technicians) {
-                syncMarkers(response.data.technicians);
-            }
-        } catch (e) {
-            // Silent fallback retry on next interval
-        }
-    };
+    let tableRefreshTimer = null;
 
-    setInterval(pollFeed, Math.max(5, pollSeconds) * 1000);
+    if (window.Echo && container.dataset.reverbBound !== 'true') {
+        container.dataset.reverbBound = 'true';
+
+        window.Echo.private('admin.technician-locations')
+            .listen('.technician.location.updated', (payload) => {
+                if (!document.getElementById('admin-live-tracking-map')) return;
+                upsertMarker({
+                    ...payload,
+                    tracking_status: 'live',
+                    last_updated_human: 'Just now',
+                });
+
+                if (tableRefreshTimer) clearTimeout(tableRefreshTimer);
+                tableRefreshTimer = setTimeout(() => {
+                    window.nwAjaxRefreshCurrentPage?.();
+                }, 800);
+            });
+    }
 }
 
 function initCustomerLiveMap() {
@@ -92,25 +109,15 @@ function initCustomerLiveMap() {
     container.dataset.initialized = 'true';
 
     const pollUrl = container.dataset.pollUrl;
-    const pollSeconds = Number(container.dataset.pollSeconds || 15);
+    const complaintId = container.dataset.complaintId;
     let map = null;
     let marker = null;
 
     const statusBadge = document.getElementById('customer-tracking-status-text');
     const coordsText = document.getElementById('customer-tracking-coords-text');
 
-    const renderState = (data) => {
-        if (!data || !data.tracking_active || !data.location) {
-            if (statusBadge) {
-                statusBadge.textContent = data?.reason || 'Live tracking currently inactive.';
-            }
-            if (coordsText) {
-                coordsText.textContent = 'Technician coordinates are only shared when On The Way or during an active approaching visit.';
-            }
-            return;
-        }
-
-        const latLng = [Number(data.location.latitude), Number(data.location.longitude)];
+    const renderCoordinates = (latitude, longitude, statusLabel, updatedHuman) => {
+        const latLng = [Number(latitude), Number(longitude)];
         if (!map) {
             map = L.map(container).setView(latLng, 14);
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -124,24 +131,60 @@ function initCustomerLiveMap() {
         }
 
         if (statusBadge) {
-            statusBadge.textContent = `Live Tracking Active (${data.visit?.status_label || 'Active'})`;
+            statusBadge.textContent = `Live Tracking Active (${statusLabel || 'Active'})`;
         }
         if (coordsText) {
-            coordsText.textContent = `Updated: ${data.location.last_updated_human} · Lat ${latLng[0].toFixed(5)}, Lng ${latLng[1].toFixed(5)}`;
+            coordsText.textContent = `Updated: ${updatedHuman || 'Just now'} · Lat ${latLng[0].toFixed(5)}, Lng ${latLng[1].toFixed(5)}`;
         }
     };
 
-    const poll = async () => {
+    const renderState = (data) => {
+        if (!data || !data.tracking_active || !data.location) {
+            if (statusBadge) {
+                statusBadge.textContent = data?.reason || 'Live tracking currently inactive.';
+            }
+            if (coordsText) {
+                coordsText.textContent = 'Technician coordinates are only shared when On The Way or during an active approaching visit.';
+            }
+            return;
+        }
+
+        renderCoordinates(
+            data.location.latitude,
+            data.location.longitude,
+            data.visit?.status_label || 'Active',
+            data.location.last_updated_human,
+        );
+    };
+
+    const fetchInitialState = async () => {
+        if (!pollUrl) return;
         try {
             const response = await window.axios.get(pollUrl);
             renderState(response.data);
-        } catch (e) {
+        } catch {
             // Keep UI clean on network interruption
         }
     };
 
-    poll();
-    setInterval(poll, Math.max(5, pollSeconds) * 1000);
+    fetchInitialState();
+
+    if (window.Echo && complaintId && container.dataset.reverbBound !== 'true') {
+        container.dataset.reverbBound = 'true';
+
+        window.Echo.private(`customer.complaint.${complaintId}`)
+            .listen('.technician.location.updated', (payload) => {
+                if (!document.getElementById('customer-live-tracking-map')) return;
+                if (payload?.latitude === undefined || payload?.longitude === undefined) return;
+
+                renderCoordinates(
+                    payload.latitude,
+                    payload.longitude,
+                    payload.job_status || 'Live',
+                    'Just now',
+                );
+            });
+    }
 }
 
 window.initLiveTrackingMaps = () => {

@@ -16,7 +16,9 @@
     },
     "dependencies": {
         "chart.js": "^4.6.2",
+        "laravel-echo": "^2.6.3",
         "leaflet": "^1.9.4",
-        "lucide": "^1.83.0"
+        "lucide": "^1.83.0",
+        "pusher-js": "^8.6.0"
     }
 }

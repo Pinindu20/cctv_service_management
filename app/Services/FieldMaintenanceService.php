@@ -8,6 +8,7 @@ use App\Enums\ServiceVisitStatus;
 use App\Enums\TechnicianDutyStatus;
 use App\Exceptions\DomainException;
 use App\Models\Complaint;
+use App\Models\Material;
 use App\Models\ServiceReport;
 use App\Models\ServiceReportAttachment;
 use App\Models\ServiceReportMaterial;
@@ -31,6 +32,7 @@ class FieldMaintenanceService
         private readonly ComplaintService $complaintService,
         private readonly LocationTrackingService $trackingService,
         private readonly NotificationDispatchService $notifier,
+        private readonly MaterialService $materialService,
     ) {}
 
     public function markEnRoute(
@@ -262,21 +264,46 @@ class FieldMaintenanceService
         $attachment->delete();
     }
 
-    public function addMaterial(ServiceVisit $visit, array $data): ServiceReportMaterial
+    public function addMaterial(ServiceVisit $visit, array $data, ?User $actor = null): ServiceReportMaterial
     {
         if (in_array($visit->status, [ServiceVisitStatus::Cancelled, ServiceVisitStatus::NoShow], true)) {
             throw new DomainException('Cannot add materials to a cancelled or no-show visit.', 'INVALID_VISIT_STATE', 422);
         }
 
+        $materialId = ! empty($data['material_id']) ? (int) $data['material_id'] : null;
+        $materialName = isset($data['material_name']) ? trim((string) $data['material_name']) : '';
+        $partCode = isset($data['part_code']) && trim((string) $data['part_code']) !== '' ? trim((string) $data['part_code']) : null;
+        $unit = isset($data['unit']) && trim((string) $data['unit']) !== '' ? trim((string) $data['unit']) : null;
+        $unitCost = isset($data['unit_cost']) && $data['unit_cost'] !== '' ? (float) $data['unit_cost'] : null;
+
+        if ($materialId !== null) {
+            $catalogMaterial = Material::query()->findOrFail($materialId);
+            $materialName = $catalogMaterial->name;
+            $partCode ??= $catalogMaterial->part_code;
+            $unit ??= $catalogMaterial->default_unit ?: 'pcs';
+            $unitCost ??= $catalogMaterial->default_unit_cost !== null ? (float) $catalogMaterial->default_unit_cost : null;
+        } elseif (! empty($data['save_to_catalog']) && $materialName !== '') {
+            $catalogMaterial = $this->materialService->findOrCreateByName([
+                'name' => $materialName,
+                'part_code' => $partCode,
+                'default_unit' => $unit ?? 'pcs',
+                'default_unit_cost' => $unitCost,
+            ], $actor);
+
+            $materialId = $catalogMaterial->id;
+            $materialName = $catalogMaterial->name;
+        }
+
         return ServiceReportMaterial::query()->create([
             'service_visit_id' => $visit->id,
             'service_report_id' => $visit->report?->id,
-            'material_name' => trim((string) $data['material_name']),
-            'part_code' => isset($data['part_code']) ? trim((string) $data['part_code']) : null,
+            'material_id' => $materialId,
+            'material_name' => $materialName,
+            'part_code' => $partCode,
             'quantity' => (float) ($data['quantity'] ?? 1),
-            'unit' => trim((string) ($data['unit'] ?? 'pcs')),
-            'unit_cost' => isset($data['unit_cost']) && $data['unit_cost'] !== '' ? (float) $data['unit_cost'] : null,
-            'notes' => isset($data['notes']) ? trim((string) $data['notes']) : null,
+            'unit' => $unit ?? 'pcs',
+            'unit_cost' => $unitCost,
+            'notes' => isset($data['notes']) && trim((string) $data['notes']) !== '' ? trim((string) $data['notes']) : null,
         ]);
     }
 

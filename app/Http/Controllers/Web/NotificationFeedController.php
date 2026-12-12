@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Enums\ComplaintStatus;
+use App\Events\TechnicianOpenJobsUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Complaint;
 use App\Models\User;
@@ -10,6 +11,7 @@ use App\Services\CustomerPortalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Facades\Log;
 
 class NotificationFeedController extends Controller
 {
@@ -17,45 +19,68 @@ class NotificationFeedController extends Controller
         private readonly CustomerPortalService $portalService,
     ) {}
 
-    public function feed(Request $request): JsonResponse
+    /**
+     * Format a single database notification into the frontend payload shape.
+     *
+     * @return array<string, mixed>
+     */
+    public static function formatNotification(User $user, DatabaseNotification $notification): array
     {
-        $user = $request->user();
         $tz = config('app.timezone', 'Asia/Colombo');
+        $data = is_array($notification->data) ? $notification->data : [];
 
-        $notifications = $user->notifications()
+        return [
+            'id' => $notification->id,
+            'title' => (string) ($data['title'] ?? class_basename($notification->type)),
+            'message' => (string) ($data['message'] ?? ''),
+            'event_type' => $data['event_type'] ?? null,
+            'is_unread' => $notification->read_at === null,
+            'created_at_human' => $notification->created_at?->diffForHumans() ?? '',
+            'created_at_formatted' => $notification->created_at?->timezone($tz)->format('d M Y, h:i A') ?? '',
+            'read_url' => route('notifications.ajax.read', $notification->id),
+            'target_url' => self::resolveTargetUrlForUser($user, $data),
+        ];
+    }
+
+    /**
+     * Fetch the latest formatted notifications for initial server-side hydration.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function recentForUser(User $user, int $limit = 15): array
+    {
+        return $user->notifications()
             ->latest()
-            ->limit(15)
+            ->limit($limit)
             ->get()
-            ->map(function (DatabaseNotification $notification) use ($user, $tz): array {
-                $data = is_array($notification->data) ? $notification->data : [];
+            ->map(fn (DatabaseNotification $notification): array => self::formatNotification($user, $notification))
+            ->values()
+            ->all();
+    }
 
-                return [
-                    'id' => $notification->id,
-                    'title' => (string) ($data['title'] ?? class_basename($notification->type)),
-                    'message' => (string) ($data['message'] ?? ''),
-                    'event_type' => $data['event_type'] ?? null,
-                    'is_unread' => $notification->read_at === null,
-                    'created_at_human' => $notification->created_at?->diffForHumans() ?? '',
-                    'created_at_formatted' => $notification->created_at?->timezone($tz)->format('d M Y, h:i A') ?? '',
-                    'read_url' => route('notifications.ajax.read', $notification->id),
-                    'target_url' => self::resolveTargetUrlForUser($user, $data),
-                ];
-            })
-            ->values();
+    public static function openJobsCount(): int
+    {
+        return Complaint::query()
+            ->where('is_open_for_acceptance', true)
+            ->whereIn('current_status', ComplaintStatus::openForAcceptanceStatuses())
+            ->whereDoesntHave('activeAssignment')
+            ->count();
+    }
 
-        $openJobsCount = $user->isTechnician()
-            ? Complaint::query()
-                ->where('is_open_for_acceptance', true)
-                ->whereIn('current_status', ComplaintStatus::openForAcceptanceStatuses())
-                ->whereDoesntHave('activeAssignment')
-                ->count()
-            : null;
+    public static function openJobsCountForUser(User $user): ?int
+    {
+        return $user->isTechnician() ? self::openJobsCount() : null;
+    }
 
-        return response()->json([
-            'unread_count' => $user->unreadNotifications()->count(),
-            'open_jobs_count' => $openJobsCount,
-            'notifications' => $notifications,
-        ]);
+    public static function broadcastOpenJobsCount(): void
+    {
+        try {
+            event(new TechnicianOpenJobsUpdated(self::openJobsCount()));
+        } catch (\Throwable $e) {
+            Log::warning('Reverb open-jobs broadcast failed.', [
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     public function markRead(Request $request, string $notificationId): JsonResponse
