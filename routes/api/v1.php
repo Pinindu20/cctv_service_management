@@ -20,6 +20,8 @@ use App\Http\Controllers\Api\V1\Technician\ComplaintController as TechnicianComp
 use App\Http\Controllers\Api\V1\Technician\LocationTrackingController as TechnicianLocationTrackingApiController;
 use App\Http\Controllers\Api\V1\Technician\PortalController as TechnicianPortalApiController;
 use App\Http\Controllers\Api\V1\Technician\VisitExecutionController as TechnicianVisitExecutionApiController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class)->name('health');
@@ -55,6 +57,9 @@ Route::prefix('auth')->name('auth.')->group(function (): void {
 |--------------------------------------------------------------------------
 */
 Route::middleware(['auth:sanctum', 'active', 'throttle:api-general'])->group(function (): void {
+    Route::post('/broadcasting/auth', fn (Request $request) => Broadcast::auth($request))
+        ->name('broadcasting.auth');
+
     Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
     Route::post('/auth/logout-all', [AuthController::class, 'logoutAll'])->name('auth.logout-all');
     Route::get('/auth/me', [AuthController::class, 'me'])->name('auth.me');

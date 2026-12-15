@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\ComplaintStatus;
+use App\Enums\ServiceVisitStatus;
 use App\Enums\TechnicianApprovalStatus;
 use App\Enums\UserRole;
 use App\Events\PortalStateChanged;
@@ -13,6 +14,7 @@ use App\Models\ComplaintServiceType;
 use App\Models\Customer;
 use App\Models\CustomerWorksite;
 use App\Models\District;
+use App\Models\ServiceVisit;
 use App\Models\Technician;
 use App\Models\TechnicianPosition;
 use App\Models\User;
@@ -20,6 +22,7 @@ use App\Services\AppointmentSchedulingService;
 use App\Services\ComplaintAssignmentService;
 use App\Services\ComplaintService;
 use App\Services\FieldMaintenanceService;
+use App\Services\LocationTrackingService;
 use App\Services\TechnicianAvailabilityService;
 use App\Services\UserManagementService;
 use Database\Seeders\ComplaintLookupSeeder;
@@ -277,5 +280,172 @@ class RealtimePortalSyncTest extends TestCase
             ->assertOk()
             ->assertSee('data-page-scope="complaints"', false)
             ->assertSee('data-user-role="technician"', false);
+    }
+
+    public function test_sanctum_api_broadcasting_auth_enforces_mobile_channel_authorization(): void
+    {
+        Config::set('broadcasting.default', 'reverb');
+        Config::set('broadcasting.connections.reverb.key', 'test-key');
+        Config::set('broadcasting.connections.reverb.secret', 'test-secret');
+        Config::set('broadcasting.connections.reverb.app_id', '123456');
+        Broadcast::purge('reverb');
+        require base_path('routes/channels.php');
+
+        $district = District::query()->firstOrFail();
+        $town = $district->towns()->firstOrFail();
+        $position = TechnicianPosition::query()->firstOrFail();
+        $category = ComplaintCategory::query()->firstOrFail();
+        $serviceType = ComplaintServiceType::query()->where('category_id', $category->id)->firstOrFail();
+        $priority = ComplaintPriority::query()->firstOrFail();
+
+        $customerUser = User::factory()->withRole(UserRole::Customer)->create(['is_active' => true]);
+        $customer = Customer::query()->create(['user_id' => $customerUser->id, 'customer_code' => 'CUS-000010']);
+        $worksite = CustomerWorksite::query()->create([
+            'customer_id' => $customer->id,
+            'district_id' => $district->id,
+            'town_id' => $town->id,
+            'site_code' => 'SITE-000010',
+            'site_name' => 'Galle Branch',
+            'address_line_1' => '15 Fort Rd',
+        ]);
+        $complaint = Complaint::query()->create([
+            'complaint_number' => 'CMP-000010',
+            'customer_id' => $customer->id,
+            'worksite_id' => $worksite->id,
+            'reported_by_user_id' => $customerUser->id,
+            'category_id' => $category->id,
+            'service_type_id' => $serviceType->id,
+            'priority_id' => $priority->id,
+            'title' => 'NVR offline',
+            'description' => 'Camera feed disconnected.',
+            'current_status' => ComplaintStatus::Submitted,
+            'is_open_for_acceptance' => true,
+        ]);
+
+        $otherCustomerUser = User::factory()->withRole(UserRole::Customer)->create(['is_active' => true]);
+        $techUser = User::factory()->withRole(UserRole::Technician)->create(['is_active' => true]);
+        $technician = Technician::query()->create([
+            'user_id' => $techUser->id,
+            'position_id' => $position->id,
+            'district_id' => $district->id,
+            'town_id' => $town->id,
+            'employee_code' => 'TECH-000010',
+            'nic' => '199312345678',
+            'address' => 'Galle 01',
+            'approval_status' => TechnicianApprovalStatus::Approved,
+            'is_available_for_dispatch' => true,
+        ]);
+
+        $customerToken = $customerUser->createToken('mobile-customer')->plainTextToken;
+        $otherCustomerToken = $otherCustomerUser->createToken('mobile-other-customer')->plainTextToken;
+        $techToken = $techUser->createToken('mobile-tech')->plainTextToken;
+
+        // Unauthenticated requests are rejected
+        $this->postJson('/api/v1/broadcasting/auth', [
+            'channel_name' => "private-App.Models.User.{$customerUser->id}",
+            'socket_id' => '123.456',
+        ])->assertUnauthorized();
+
+        // Customer can authorize their own user channel, but complaint tracking channel stays forbidden until an eligible tracking session exists
+        $this->withToken($customerToken)
+            ->postJson('/api/v1/broadcasting/auth', [
+                'channel_name' => "private-App.Models.User.{$customerUser->id}",
+                'socket_id' => '123.456',
+            ])
+            ->assertOk()
+            ->assertJsonStructure(['auth']);
+
+        $this->withToken($customerToken)
+            ->postJson('/api/v1/broadcasting/auth', [
+                'channel_name' => "private-customer.complaint.{$complaint->id}",
+                'socket_id' => '123.456',
+            ])
+            ->assertForbidden();
+
+        // Once the visit is en-route with an active location tracking session, owning customer can authorize complaint tracking channel
+        $tz = config('app.timezone', 'Asia/Colombo');
+        $visit = ServiceVisit::query()->create([
+            'visit_number' => 'VST-000010',
+            'complaint_id' => $complaint->id,
+            'technician_id' => $technician->id,
+            'worksite_id' => $worksite->id,
+            'scheduled_by_user_id' => $techUser->id,
+            'scheduled_start_at' => now($tz)->addMinutes(10),
+            'scheduled_end_at' => now($tz)->addHours(1),
+            'status' => ServiceVisitStatus::EnRoute,
+        ]);
+
+        app(LocationTrackingService::class)->startSession($technician, $techUser, [
+            'service_visit_id' => $visit->id,
+            'session_type' => 'en_route',
+            'latitude' => 6.0535,
+            'longitude' => 80.2210,
+        ]);
+
+        $this->withToken($customerToken)
+            ->postJson('/api/v1/broadcasting/auth', [
+                'channel_name' => "private-customer.complaint.{$complaint->id}",
+                'socket_id' => '123.456',
+            ])
+            ->assertOk()
+            ->assertJsonStructure(['auth']);
+
+        $this->withToken($customerToken)
+            ->postJson('/api/v1/broadcasting/auth', [
+                'channel_name' => "private-App.Models.User.{$otherCustomerUser->id}",
+                'socket_id' => '123.456',
+            ])
+            ->assertForbidden();
+
+        $this->withToken($customerToken)
+            ->postJson('/api/v1/broadcasting/auth', [
+                'channel_name' => 'private-technicians.updates',
+                'socket_id' => '123.456',
+            ])
+            ->assertForbidden();
+
+        $this->withToken($customerToken)
+            ->postJson('/api/v1/broadcasting/auth', [
+                'channel_name' => 'private-technicians.open-jobs',
+                'socket_id' => '123.456',
+            ])
+            ->assertForbidden();
+
+        // Another customer cannot authorize a complaint tracking channel they do not own
+        $this->app['auth']->forgetGuards();
+
+        $this->withToken($otherCustomerToken)
+            ->postJson('/api/v1/broadcasting/auth', [
+                'channel_name' => "private-customer.complaint.{$complaint->id}",
+                'socket_id' => '123.456',
+            ])
+            ->assertForbidden();
+
+        // Technician can authorize their own user channel and shared technician update channels
+        $this->app['auth']->forgetGuards();
+
+        $this->withToken($techToken)
+            ->postJson('/api/v1/broadcasting/auth', [
+                'channel_name' => "private-App.Models.User.{$techUser->id}",
+                'socket_id' => '123.456',
+            ])
+            ->assertOk()
+            ->assertJsonStructure(['auth']);
+
+        $this->withToken($techToken)
+            ->postJson('/api/v1/broadcasting/auth', [
+                'channel_name' => 'private-technicians.updates',
+                'socket_id' => '123.456',
+            ])
+            ->assertOk()
+            ->assertJsonStructure(['auth']);
+
+        $this->withToken($techToken)
+            ->postJson('/api/v1/broadcasting/auth', [
+                'channel_name' => 'private-technicians.open-jobs',
+                'socket_id' => '123.456',
+            ])
+            ->assertOk()
+            ->assertJsonStructure(['auth']);
     }
 }
