@@ -23,6 +23,17 @@
             width: 100%;
             border-collapse: collapse;
         }
+        .header-table td {
+            vertical-align: top;
+        }
+        .company-logo {
+            max-height: 46px;
+            max-width: 110px;
+            margin-right: 12px;
+            border-radius: 4px;
+            background-color: #ffffff;
+            padding: 3px;
+        }
         .brand-title {
             font-size: 16px;
             font-weight: bold;
@@ -34,11 +45,24 @@
             color: #93c5fd;
             margin: 2px 0 0;
         }
+        .brand-meta {
+            font-size: 9px;
+            color: #cbd5e1;
+            margin: 2px 0 0;
+        }
         .report-badge {
             text-align: right;
             font-size: 12px;
             font-weight: bold;
             color: #ffffff;
+            white-space: nowrap;
+        }
+        .doc-pill {
+            font-size: 9px;
+            letter-spacing: 1px;
+            color: #93c5fd;
+            text-transform: uppercase;
+            margin-bottom: 2px;
         }
         .meta-grid {
             width: 100%;
@@ -102,6 +126,9 @@
             color: #334155;
             font-weight: bold;
         }
+        .text-right {
+            text-align: right;
+        }
         .photo-grid {
             width: 100%;
             border-collapse: collapse;
@@ -135,14 +162,36 @@
     </style>
 </head>
 <body>
+    @php
+        $currency = $company->currency_symbol ?: 'LKR';
+        $companyAddress = $company->formattedAddress();
+        $companyContacts = $company->contactSummary();
+    @endphp
+
     <div class="header">
         <table class="header-table">
             <tr>
+                @if (! empty($companyLogoDataUri))
+                    <td style="width: 120px;">
+                        <img src="{{ $companyLogoDataUri }}" alt="{{ $company->company_name }}" class="company-logo">
+                    </td>
+                @endif
                 <td>
-                    <p class="brand-title">{{ $companyName }}</p>
-                    <p class="brand-sub">Official CCTV &amp; Network Field Service Report</p>
+                    <p class="brand-title">{{ $company->company_name }}</p>
+                    @if ($company->tagline)
+                        <p class="brand-sub">{{ $company->tagline }}</p>
+                    @endif
+                    @if ($companyAddress !== '')
+                        <p class="brand-meta">{{ $companyAddress }}</p>
+                    @endif
+                    @if ($companyContacts !== '' || $company->registration_number)
+                        <p class="brand-meta">
+                            {{ $companyContacts }}@if ($companyContacts !== '' && $company->registration_number) | @endif @if ($company->registration_number)Reg: {{ $company->registration_number }}@endif
+                        </p>
+                    @endif
                 </td>
-                <td class="report-badge">
+                <td class="report-badge" style="width: 190px;">
+                    <div class="doc-pill">Service Report</div>
                     <div>{{ $report->report_number }}</div>
                     <div style="font-size: 9px; font-weight: normal; color: #cbd5e1;">
                         Submitted: {{ $report->submitted_at?->timezone($tz)->format('d M Y, h:i A') }} ({{ $tz }})
@@ -226,16 +275,45 @@
                         <th>Material / Component</th>
                         <th>Part Code</th>
                         <th>Quantity</th>
+                        <th class="text-right">Unit Price ({{ $currency }})</th>
+                        <th class="text-right">Total ({{ $currency }})</th>
                         <th>Notes</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach ($report->materials as $material)
+                        @php $lineTotal = (float) $material->quantity * (float) ($material->unit_cost ?? 0); @endphp
                         <tr>
                             <td>{{ $material->material_name }}</td>
                             <td>{{ $material->part_code ?: '—' }}</td>
                             <td>{{ number_format((float) $material->quantity, 2) }} {{ $material->unit }}</td>
+                            <td class="text-right">{{ $material->unit_cost !== null ? number_format((float) $material->unit_cost, 2) : '—' }}</td>
+                            <td class="text-right">{{ number_format($lineTotal, 2) }}</td>
                             <td>{{ $material->notes ?: '—' }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
+    @if ($report->expenses->isNotEmpty())
+        <div class="section">
+            <div class="section-title">Other Expenses ({{ $report->expenses->count() }})</div>
+            <table class="materials-table">
+                <thead>
+                    <tr>
+                        <th>Expense Name</th>
+                        <th>Notes</th>
+                        <th class="text-right">Price ({{ $currency }})</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($report->expenses as $expense)
+                        <tr>
+                            <td>{{ $expense->expense_name }}</td>
+                            <td>{{ $expense->notes ?: '—' }}</td>
+                            <td class="text-right">{{ number_format((float) $expense->price, 2) }}</td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -302,7 +380,7 @@
                 <span class="label">Technician Sign-off</span>
                 <span class="value">{{ $report->technician_name_snapshot }}</span><br>
                 <span class="subvalue">Follow-up Required: {{ $report->requires_follow_up ? 'Yes' : 'No' }}</span><br>
-                <span class="subvalue">Generated by {{ $companyName }} &middot; {{ now($tz)->format('d M Y, h:i A') }}</span>
+                <span class="subvalue">Generated by {{ $company->company_name }} &middot; {{ now($tz)->format('d M Y, h:i A') }}</span>
             </td>
         </tr>
     </table>

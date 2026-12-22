@@ -519,4 +519,68 @@ class ComplaintManagementTest extends TestCase
 
         return [$techUser, $technician];
     }
+
+    public function test_categories_page_auto_sort_order_optional_duration_sla_and_collapsible_service_types(): void
+    {
+        $admin = User::factory()->withRole(UserRole::Admin)->create(['is_active' => true]);
+        $expectedNext = ((int) (ComplaintCategory::query()->max('sort_order') ?? 0)) + 1;
+
+        $this->actingAs($admin)
+            ->get(route('admin.categories.index'))
+            ->assertOk()
+            ->assertSee('value="'.$expectedNext.'"', false)
+            ->assertSee('expanded: false', false)
+            ->assertSee('chevron-down', false);
+
+        // Creating category without sort_order auto-assigns max + 1
+        $this->actingAs($admin)
+            ->post(route('admin.categories.store'), [
+                'name' => 'Access Control',
+                'description' => 'Biometric & door controller faults.',
+            ])
+            ->assertRedirect();
+
+        $category = ComplaintCategory::query()->where('name', 'Access Control')->firstOrFail();
+        $this->assertSame($expectedNext, $category->sort_order);
+
+        // Creating service type without duration or SLA succeeds with null values
+        $this->actingAs($admin)
+            ->post(route('admin.service-types.store'), [
+                'category_id' => $category->id,
+                'name' => 'Card Reader Fault',
+            ])
+            ->assertRedirect();
+
+        $serviceType = ComplaintServiceType::query()
+            ->where('category_id', $category->id)
+            ->where('name', 'Card Reader Fault')
+            ->firstOrFail();
+        $this->assertNull($serviceType->estimated_duration_minutes);
+        $this->assertNull($serviceType->default_sla_hours);
+
+        // Updating service type with optional fields works both setting and clearing them
+        $this->actingAs($admin)
+            ->put(route('admin.service-types.update', $serviceType), [
+                'category_id' => $category->id,
+                'name' => 'Card Reader Fault',
+                'estimated_duration_minutes' => 45,
+                'default_sla_hours' => 12,
+            ])
+            ->assertRedirect();
+        $serviceType->refresh();
+        $this->assertSame(45, $serviceType->estimated_duration_minutes);
+        $this->assertSame(12, $serviceType->default_sla_hours);
+
+        $this->actingAs($admin)
+            ->put(route('admin.service-types.update', $serviceType), [
+                'category_id' => $category->id,
+                'name' => 'Card Reader Fault',
+                'estimated_duration_minutes' => '',
+                'default_sla_hours' => '',
+            ])
+            ->assertRedirect();
+        $serviceType->refresh();
+        $this->assertNull($serviceType->estimated_duration_minutes);
+        $this->assertNull($serviceType->default_sla_hours);
+    }
 }

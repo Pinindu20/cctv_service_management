@@ -42,11 +42,11 @@
                 />
 
                 <x-ui.select
-                    label="Equipment Type"
+                    label="Material Type"
                     name="asset_type"
                     :options="$assetTypes"
                     :selected="$assetType"
-                    placeholder="All types"
+                    placeholder="All material types"
                 />
 
                 <x-ui.select

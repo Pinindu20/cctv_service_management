@@ -19,7 +19,7 @@
                     <x-ui.input label="Part Code / SKU (Optional)" name="part_code" :value="old('part_code')" placeholder="e.g., CAB-CAT6-OUT" />
                     <div class="grid grid-cols-2 gap-3">
                         <x-ui.input label="Default Unit" name="default_unit" :value="old('default_unit', 'pcs')" placeholder="pcs / meters" required />
-                        <x-ui.input label="Default Cost (Optional)" name="default_unit_cost" type="number" step="0.01" min="0" :value="old('default_unit_cost')" placeholder="0.00" />
+                        <x-ui.input label="Default Cost" name="default_unit_cost" type="number" step="0.01" min="0" :value="old('default_unit_cost')" placeholder="0.00" required />
                     </div>
                     <x-ui.textarea label="Description (Optional)" name="description" rows="2" placeholder="Specifications or typical usage...">{{ old('description') }}</x-ui.textarea>
                     <input type="hidden" name="is_active" value="1" />
@@ -123,7 +123,7 @@
                 <x-ui.input label="Part Code / SKU (Optional)" name="part_code" x-model="editPartCode" />
                 <div class="grid grid-cols-2 gap-3">
                     <x-ui.input label="Default Unit" name="default_unit" x-model="editUnit" required />
-                    <x-ui.input label="Default Cost (Optional)" name="default_unit_cost" type="number" step="0.01" min="0" x-model="editCost" />
+                    <x-ui.input label="Default Cost" name="default_unit_cost" type="number" step="0.01" min="0" x-model="editCost" required />
                 </div>
                 <x-ui.textarea label="Description (Optional)" name="description" rows="2" x-model="editDescription" />
                 <div class="flex justify-end gap-2">

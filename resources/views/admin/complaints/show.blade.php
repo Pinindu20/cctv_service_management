@@ -43,7 +43,11 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-100 text-xs">
                         <div>
                             <p class="text-slate-400 uppercase font-semibold tracking-wider">Customer</p>
-                            <p class="text-sm font-semibold text-navy-900 mt-0.5">{{ $complaint->customer?->user?->name }}</p>
+                            @if ($complaint->customer)
+                                <a href="{{ route('admin.customers.outstanding', $complaint->customer) }}" class="text-sm font-semibold text-navy-900 hover:text-brand-600 hover:underline mt-0.5 inline-block">{{ $complaint->customer->user?->name }}</a>
+                            @else
+                                <p class="text-sm font-semibold text-navy-900 mt-0.5">—</p>
+                            @endif
                             <p class="text-slate-600">{{ $complaint->customer?->customer_code }} &middot; {{ $complaint->customer?->user?->phone }}</p>
                         </div>
                         <div>

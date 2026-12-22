@@ -1,7 +1,8 @@
 <x-layouts.app title="Create Customer" subtitle="Register a new customer account with an auto-generated immutable customer code">
+    @php $routePrefix = $routePrefix ?? 'admin'; @endphp
     <div class="max-w-3xl">
         <x-ui.card title="Customer Account Details">
-            <form method="POST" action="{{ route('admin.customers.store') }}" class="space-y-4">
+            <form method="POST" action="{{ route($routePrefix.'.customers.store') }}" class="space-y-4">
                 @csrf
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -31,7 +32,7 @@
                 </div>
 
                 <div class="pt-3 flex items-center justify-end gap-2">
-                    <x-ui.button :href="route('admin.customers.index')" variant="outline">Cancel</x-ui.button>
+                    <x-ui.button :href="route($routePrefix.'.customers.index')" variant="outline">Cancel</x-ui.button>
                     <x-ui.button type="submit" variant="primary" icon="save">Create Customer</x-ui.button>
                 </div>
             </form>

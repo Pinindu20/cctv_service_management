@@ -120,6 +120,7 @@ class ComplaintController extends Controller
             'serviceVisits.technician.user',
             'serviceVisits.report.attachments',
             'serviceVisits.report.materials',
+            'serviceVisits.report.expenses',
             'statusHistories.changedBy',
             'comments' => fn ($q) => $q->visibleToCustomer()->with('author')->latest(),
             'feedback',
@@ -181,6 +182,22 @@ class ComplaintController extends Controller
         Gate::authorize('downloadPdf', $report);
 
         return $this->pdfService->downloadResponse($report);
+    }
+
+    public function previewBillingDocument(Request $request, Complaint $complaint, ServiceReport $report): Response
+    {
+        abort_unless((int) $report->serviceVisit?->complaint_id === (int) $complaint->id, 404);
+        Gate::authorize('downloadPdf', $report);
+
+        return $this->pdfService->previewBillingDocumentResponse($report, $request->query('type'));
+    }
+
+    public function downloadBillingDocument(Request $request, Complaint $complaint, ServiceReport $report): Response
+    {
+        abort_unless((int) $report->serviceVisit?->complaint_id === (int) $complaint->id, 404);
+        Gate::authorize('downloadPdf', $report);
+
+        return $this->pdfService->downloadBillingDocumentResponse($report, $request->query('type'));
     }
 
     public function viewReportPhoto(Complaint $complaint, ServiceReport $report, ServiceReportAttachment $attachment): StreamedResponse

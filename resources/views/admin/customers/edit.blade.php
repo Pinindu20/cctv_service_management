@@ -1,7 +1,8 @@
 <x-layouts.app title="Edit Customer {{ $customer->customer_code }}" subtitle="Update customer account and billing details">
+    @php $routePrefix = $routePrefix ?? 'admin'; @endphp
     <div class="max-w-3xl">
         <x-ui.card title="Customer Profile">
-            <form method="POST" action="{{ route('admin.customers.update', $customer) }}" class="space-y-4">
+            <form method="POST" action="{{ route($routePrefix.'.customers.update', $customer) }}" class="space-y-4">
                 @csrf
                 @method('PUT')
 
@@ -24,7 +25,7 @@
                 <x-ui.textarea label="Internal Notes (Optional)" name="notes" rows="2">{{ old('notes', $customer->notes) }}</x-ui.textarea>
 
                 <div class="pt-3 flex items-center justify-end gap-2">
-                    <x-ui.button :href="route('admin.customers.show', $customer)" variant="outline">Cancel</x-ui.button>
+                    <x-ui.button :href="route($routePrefix.'.customers.show', $customer)" variant="outline">Cancel</x-ui.button>
                     <x-ui.button type="submit" variant="primary" icon="save">Save Changes</x-ui.button>
                 </div>
             </form>

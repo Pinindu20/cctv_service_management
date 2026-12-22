@@ -119,12 +119,42 @@
                                                 {{ $visit->scheduled_end_at?->timezone($tz)->format('h:i A') }}
                                             </p>
                                         </div>
-                                        <div class="flex items-center gap-2">
+                                        <div class="flex flex-wrap items-center gap-2">
                                             <x-ui.badge :variant="$visit->status->badgeVariant()" dot>{{ $visit->status->label() }}</x-ui.badge>
                                             @if ($visit->report)
                                                 <x-ui.button :href="route('customer.complaints.reports.pdf', [$complaint, $visit->report])" size="xs" variant="primary" icon="file-down">
                                                     Download PDF ({{ $visit->report->report_number }})
                                                 </x-ui.button>
+                                                @if ($visit->report->hasQuotation())
+                                                    @php $qtnNum = $visit->report->resolvedQuotationNumber(); @endphp
+                                                    <x-ui.button
+                                                        type="button"
+                                                        size="xs"
+                                                        variant="outline"
+                                                        icon="file-spreadsheet"
+                                                        x-on:click="$dispatch('open-billing-pdf', { type: 'quotation', label: 'Quotation', number: '{{ $qtnNum }}', preview_url: '{{ route('customer.complaints.reports.billing-document.preview', ['complaint' => $complaint, 'report' => $visit->report, 'type' => 'quotation']) }}', download_url: '{{ route('customer.complaints.reports.billing-document.download', ['complaint' => $complaint, 'report' => $visit->report, 'type' => 'quotation']) }}' })"
+                                                    >
+                                                        Quotation ({{ $qtnNum }})
+                                                    </x-ui.button>
+                                                    <x-ui.button :href="route('customer.complaints.reports.billing-document.download', ['complaint' => $complaint, 'report' => $visit->report, 'type' => 'quotation'])" size="xs" variant="outline" icon="download">
+                                                        Download Quotation
+                                                    </x-ui.button>
+                                                @endif
+                                                @if ($visit->report->hasInvoice())
+                                                    @php $invNum = $visit->report->resolvedInvoiceNumber(); @endphp
+                                                    <x-ui.button
+                                                        type="button"
+                                                        size="xs"
+                                                        variant="outline"
+                                                        icon="receipt"
+                                                        x-on:click="$dispatch('open-billing-pdf', { type: 'invoice', label: 'Invoice', number: '{{ $invNum }}', preview_url: '{{ route('customer.complaints.reports.billing-document.preview', ['complaint' => $complaint, 'report' => $visit->report, 'type' => 'invoice']) }}', download_url: '{{ route('customer.complaints.reports.billing-document.download', ['complaint' => $complaint, 'report' => $visit->report, 'type' => 'invoice']) }}' })"
+                                                    >
+                                                        Invoice ({{ $invNum }})
+                                                    </x-ui.button>
+                                                    <x-ui.button :href="route('customer.complaints.reports.billing-document.download', ['complaint' => $complaint, 'report' => $visit->report, 'type' => 'invoice'])" size="xs" variant="outline" icon="download">
+                                                        Download Invoice
+                                                    </x-ui.button>
+                                                @endif
                                             @endif
                                         </div>
                                     </div>
@@ -143,6 +173,12 @@
                                                 <p>
                                                     <span class="font-semibold text-navy-900">Used Materials:</span>
                                                     {{ $rep->materials->map(fn ($m) => $m->material_name.' ('.$m->quantity.' '.$m->unit.')')->implode(', ') }}
+                                                </p>
+                                            @endif
+                                            @if ($rep->expenses->isNotEmpty())
+                                                <p>
+                                                    <span class="font-semibold text-navy-900">Other Expenses:</span>
+                                                    {{ $rep->expenses->map(fn ($e) => $e->expense_name.' ('.number_format((float) $e->price, 2).')')->implode(', ') }}
                                                 </p>
                                             @endif
                                             @if ($rep->attachments->isNotEmpty())
@@ -361,4 +397,6 @@
             @endcan
         </div>
     </div>
+
+    <x-ui.billing-pdf-modal />
 </x-layouts.app>

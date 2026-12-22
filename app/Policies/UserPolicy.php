@@ -23,6 +23,17 @@ class UserPolicy
 
     public function toggleActivation(User $authUser, User $targetUser): bool
     {
-        return $authUser->isAdmin() && $authUser->id !== $targetUser->id;
+        if ($authUser->id === $targetUser->id || ! $authUser->is_active) {
+            return false;
+        }
+
+        if ($authUser->isAdmin()) {
+            return true;
+        }
+
+        return $targetUser->isCustomer()
+            && $authUser->isTechnician()
+            && $authUser->technicianProfile !== null
+            && $authUser->technicianProfile->isApproved();
     }
 }

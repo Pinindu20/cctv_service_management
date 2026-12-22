@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\Technician\AppointmentController as TechnicianAppointmentApiController;
 use App\Http\Controllers\Api\V1\Technician\AvailabilityController as TechnicianAvailabilityApiController;
 use App\Http\Controllers\Api\V1\Technician\ComplaintController as TechnicianComplaintApiController;
+use App\Http\Controllers\Api\V1\Technician\CustomerController as TechnicianCustomerApiController;
 use App\Http\Controllers\Api\V1\Technician\LocationTrackingController as TechnicianLocationTrackingApiController;
 use App\Http\Controllers\Api\V1\Technician\PortalController as TechnicianPortalApiController;
 use App\Http\Controllers\Api\V1\Technician\VisitExecutionController as TechnicianVisitExecutionApiController;
@@ -38,6 +39,8 @@ Route::get('/complaint-categories', [LookupController::class, 'complaintCategori
 Route::get('/complaint-categories/{category}/service-types', [LookupController::class, 'serviceTypesByCategory'])->name('complaint-categories.service-types');
 Route::get('/complaint-priorities', [LookupController::class, 'complaintPriorities'])->name('complaint-priorities.index');
 Route::get('/materials', [LookupController::class, 'materials'])->name('materials.index');
+Route::get('/expenses', [LookupController::class, 'expenses'])->name('expenses.index');
+Route::get('/company-details', [LookupController::class, 'companyDetails'])->name('company-details.show');
 
 Route::prefix('auth')->name('auth.')->group(function (): void {
     Route::post('/login', [AuthController::class, 'login'])
@@ -100,6 +103,9 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api-general'])->group(fun
     // Authorized Service Reports & PDF Downloads (Admin, Owning Customer, Assigned Technician)
     Route::get('/reports/{report}', [ReportController::class, 'show'])->name('reports.show');
     Route::get('/reports/{report}/pdf', [ReportController::class, 'downloadPdf'])->name('reports.pdf');
+    Route::post('/reports/{report}/billing-document', [ReportController::class, 'generateBillingDocument'])->name('reports.billing-document.generate');
+    Route::put('/reports/{report}/billing-items', [ReportController::class, 'updateBillingItems'])->name('reports.billing-items.update');
+    Route::get('/reports/{report}/billing-document/pdf', [ReportController::class, 'downloadBillingDocumentPdf'])->name('reports.billing-document.pdf');
     Route::get('/reports/{report}/photos/{attachment}', [ReportController::class, 'downloadPhoto'])->name('reports.photos.download');
 
     Route::prefix('customer')
@@ -163,6 +169,16 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api-general'])->group(fun
                 Route::get('/appointments', [TechnicianAppointmentApiController::class, 'index'])->name('appointments.index');
                 Route::patch('/complaints/{complaint}/status', [TechnicianComplaintApiController::class, 'updateStatus'])->name('complaints.status');
 
+                // Customer Management & Outstanding (full Admin Customers module access)
+                Route::get('/customers', [TechnicianCustomerApiController::class, 'index'])->name('customers.index');
+                Route::post('/customers', [TechnicianCustomerApiController::class, 'store'])->name('customers.store');
+                Route::get('/customers/{customer}', [TechnicianCustomerApiController::class, 'show'])->name('customers.show');
+                Route::put('/customers/{customer}', [TechnicianCustomerApiController::class, 'update'])->name('customers.update');
+                Route::patch('/customers/{customer}/activate', [TechnicianCustomerApiController::class, 'activate'])->name('customers.activate');
+                Route::patch('/customers/{customer}/deactivate', [TechnicianCustomerApiController::class, 'deactivate'])->name('customers.deactivate');
+                Route::get('/customers/{customer}/outstanding', [TechnicianCustomerApiController::class, 'outstanding'])->name('customers.outstanding');
+                Route::post('/customers/{customer}/invoices/{invoice}/payments', [TechnicianCustomerApiController::class, 'recordPayment'])->name('customers.invoices.pay');
+
                 // Field Job Workflow & Service Report Submission
                 Route::get('/visits/{visit}', [TechnicianVisitExecutionApiController::class, 'show'])->name('visits.show');
                 Route::post('/visits/{visit}/en-route', [TechnicianVisitExecutionApiController::class, 'markEnRoute'])->name('visits.en-route');
@@ -173,7 +189,13 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api-general'])->group(fun
                     ->middleware('throttle:media-upload')
                     ->name('visits.photos.store');
                 Route::post('/visits/{visit}/materials', [TechnicianVisitExecutionApiController::class, 'addMaterial'])->name('visits.materials.store');
+                Route::put('/visits/{visit}/materials/{material}', [TechnicianVisitExecutionApiController::class, 'updateMaterial'])->name('visits.materials.update');
+                Route::delete('/visits/{visit}/materials/{material}', [TechnicianVisitExecutionApiController::class, 'removeMaterial'])->name('visits.materials.destroy');
                 Route::post('/materials', [TechnicianVisitExecutionApiController::class, 'storeCatalogMaterial'])->name('materials.store');
+                Route::post('/visits/{visit}/expenses', [TechnicianVisitExecutionApiController::class, 'addExpense'])->name('visits.expenses.store');
+                Route::put('/visits/{visit}/expenses/{expense}', [TechnicianVisitExecutionApiController::class, 'updateExpense'])->name('visits.expenses.update');
+                Route::delete('/visits/{visit}/expenses/{expense}', [TechnicianVisitExecutionApiController::class, 'removeExpense'])->name('visits.expenses.destroy');
+                Route::post('/expenses', [TechnicianVisitExecutionApiController::class, 'storeCatalogExpense'])->name('expenses.store');
                 Route::post('/visits/{visit}/complete', [TechnicianVisitExecutionApiController::class, 'complete'])->name('visits.complete');
 
                 Route::post('/jobs/{visit}/on-the-way', [TechnicianVisitExecutionApiController::class, 'markEnRoute'])->name('jobs.on-the-way');

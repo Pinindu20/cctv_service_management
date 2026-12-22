@@ -105,4 +105,14 @@ class ServiceVisit extends Model
     {
         return $this->hasMany(ServiceReportMaterial::class, 'service_visit_id')->orderBy('id');
     }
+
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(ServiceReportExpense::class, 'service_visit_id')->orderBy('id');
+    }
+
+    public function complaintMaterials(): HasMany
+    {
+        return $this->hasMany(ComplaintMaterial::class, 'service_visit_id')->orderBy('id');
+    }
 }

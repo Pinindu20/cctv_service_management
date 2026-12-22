@@ -26,7 +26,9 @@ class ComplaintCatalogController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('admin.categories.index', compact('categories'));
+        $nextSortOrder = $this->catalogService->nextCategorySortOrder();
+
+        return view('admin.categories.index', compact('categories', 'nextSortOrder'));
     }
 
     public function storeCategory(StoreComplaintCategoryRequest $request): RedirectResponse

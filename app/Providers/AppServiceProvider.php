@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\CompanyDetail;
 use App\Models\Complaint;
 use App\Models\ComplaintAppointmentProposal;
 use App\Models\ComplaintAssignment;
@@ -13,11 +14,15 @@ use App\Models\ComplaintServiceType;
 use App\Models\Customer;
 use App\Models\CustomerAsset;
 use App\Models\CustomerContact;
+use App\Models\CustomerInvoice;
+use App\Models\CustomerInvoicePayment;
 use App\Models\CustomerWorksite;
 use App\Models\District;
+use App\Models\Expense;
 use App\Models\Material;
 use App\Models\ServiceReport;
 use App\Models\ServiceReportAttachment;
+use App\Models\ServiceReportExpense;
 use App\Models\ServiceReportMaterial;
 use App\Models\ServiceVisit;
 use App\Models\Technician;
@@ -98,12 +103,15 @@ class AppServiceProvider extends ServiceProvider
             ServiceReport::class,
             ServiceReportAttachment::class,
             ServiceReportMaterial::class,
+            ServiceReportExpense::class,
             Technician::class,
             TechnicianLeave::class,
             TechnicianAvailability::class,
             TechnicianSpecialAvailability::class,
             TechnicianServiceArea::class,
             Customer::class,
+            CustomerInvoice::class,
+            CustomerInvoicePayment::class,
             CustomerWorksite::class,
             CustomerContact::class,
             CustomerAsset::class,
@@ -114,6 +122,8 @@ class AppServiceProvider extends ServiceProvider
             Town::class,
             TechnicianPosition::class,
             Material::class,
+            Expense::class,
+            CompanyDetail::class,
         ] as $observedModel) {
             $observedModel::observe(RealtimeModelObserver::class);
         }

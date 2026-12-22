@@ -41,6 +41,16 @@ class CodeGeneratorService
         return $this->nextCode('customer_asset', 'AST-', 6);
     }
 
+    public function nextQuotationCode(): string
+    {
+        return $this->nextCode('quotation', 'QTN-', 6);
+    }
+
+    public function nextInvoiceCode(): string
+    {
+        return $this->nextCode('invoice', 'INV-', 6);
+    }
+
     /**
      * Atomically increments a named sequence row under a pessimistic row lock
      * so concurrent requests never generate duplicate business codes.

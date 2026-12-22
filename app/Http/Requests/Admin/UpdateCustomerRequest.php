@@ -11,7 +11,9 @@ class UpdateCustomerRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->isAdmin() ?? false;
+        $customer = $this->route('customer');
+
+        return $customer instanceof Customer && ($this->user()?->can('update', $customer) ?? false);
     }
 
     public function rules(): array

@@ -12,6 +12,33 @@
             </x-ui.button>
         @endif
         @if ($visit->report)
+            @php
+                $rep = $visit->report;
+                $qtnNum = $rep->resolvedQuotationNumber();
+                $invNum = $rep->resolvedInvoiceNumber();
+            @endphp
+            @if ($rep->hasQuotation())
+                <x-ui.button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    icon="file-spreadsheet"
+                    x-on:click="$dispatch('open-billing-pdf', { type: 'quotation', label: 'Quotation', number: '{{ $qtnNum }}', preview_url: '{{ route('technician.visits.billing-document.preview', ['visit' => $visit, 'type' => 'quotation']) }}', download_url: '{{ route('technician.visits.billing-document.download', ['visit' => $visit, 'type' => 'quotation']) }}', can_edit: true, can_create_invoice: {{ $rep->hasInvoice() ? 'false' : 'true' }}, create_invoice_url: '{{ route('technician.visits.billing-document.generate', $visit) }}' })"
+                >
+                    Quotation ({{ $qtnNum }})
+                </x-ui.button>
+            @endif
+            @if ($rep->hasInvoice())
+                <x-ui.button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    icon="receipt"
+                    x-on:click="$dispatch('open-billing-pdf', { type: 'invoice', label: 'Invoice', number: '{{ $invNum }}', preview_url: '{{ route('technician.visits.billing-document.preview', ['visit' => $visit, 'type' => 'invoice']) }}', download_url: '{{ route('technician.visits.billing-document.download', ['visit' => $visit, 'type' => 'invoice']) }}', can_edit: true, can_create_invoice: false, create_invoice_url: '' })"
+                >
+                    Invoice ({{ $invNum }})
+                </x-ui.button>
+            @endif
             <x-ui.button :href="route('technician.visits.report.pdf', $visit)" variant="primary" size="sm" icon="file-down">
                 Download PDF Report
             </x-ui.button>
@@ -186,12 +213,122 @@
                         <p><span class="font-semibold text-navy-900">Work Performed:</span> {{ $visit->report->work_performed }}</p>
                         <p><span class="font-semibold text-navy-900">Replaced Equipment:</span> {{ $visit->report->replaced_equipment ?: '—' }}</p>
                         <p><span class="font-semibold text-navy-900">Additional Notes:</span> {{ $visit->report->additional_notes ?: '—' }}</p>
+                        @php
+                            $rep = $visit->report;
+                            $qtnNum = $rep->resolvedQuotationNumber();
+                            $invNum = $rep->resolvedInvoiceNumber();
+                        @endphp
+                        <div class="pt-3 border-t border-slate-100 space-y-2.5">
+                            @if ($rep->hasQuotation())
+                                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-200 bg-brand-50/50 px-3 py-2">
+                                    <div>
+                                        <span class="font-semibold text-navy-900">Quotation:</span>
+                                        <span class="font-mono text-brand-700 font-semibold ml-1">{{ $qtnNum }}</span>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <x-ui.button
+                                            type="button"
+                                            size="xs"
+                                            variant="outline"
+                                            icon="eye"
+                                            x-on:click="$dispatch('open-billing-pdf', { type: 'quotation', label: 'Quotation', number: '{{ $qtnNum }}', preview_url: '{{ route('technician.visits.billing-document.preview', ['visit' => $visit, 'type' => 'quotation']) }}', download_url: '{{ route('technician.visits.billing-document.download', ['visit' => $visit, 'type' => 'quotation']) }}', can_edit: true, can_create_invoice: {{ $rep->hasInvoice() ? 'false' : 'true' }}, create_invoice_url: '{{ route('technician.visits.billing-document.generate', $visit) }}' })"
+                                        >
+                                            Preview &amp; Share
+                                        </x-ui.button>
+                                        <x-ui.button :href="route('technician.visits.billing-document.download', ['visit' => $visit, 'type' => 'quotation'])" size="xs" variant="primary" icon="download">
+                                            Download Quotation
+                                        </x-ui.button>
+                                    </div>
+                                </div>
+                            @endif
+
+                            @if ($rep->hasInvoice())
+                                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-2">
+                                    <div>
+                                        <span class="font-semibold text-navy-900">Invoice:</span>
+                                        <span class="font-mono text-emerald-700 font-semibold ml-1">{{ $invNum }}</span>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <x-ui.button
+                                            type="button"
+                                            size="xs"
+                                            variant="outline"
+                                            icon="eye"
+                                            x-on:click="$dispatch('open-billing-pdf', { type: 'invoice', label: 'Invoice', number: '{{ $invNum }}', preview_url: '{{ route('technician.visits.billing-document.preview', ['visit' => $visit, 'type' => 'invoice']) }}', download_url: '{{ route('technician.visits.billing-document.download', ['visit' => $visit, 'type' => 'invoice']) }}', can_edit: true, can_create_invoice: false, create_invoice_url: '' })"
+                                        >
+                                            Preview &amp; Share
+                                        </x-ui.button>
+                                        <x-ui.button :href="route('technician.visits.billing-document.download', ['visit' => $visit, 'type' => 'invoice'])" size="xs" variant="primary" icon="download">
+                                            Download Invoice
+                                        </x-ui.button>
+                                    </div>
+                                </div>
+                            @endif
+
+                            <div class="flex flex-wrap items-center gap-2 pt-1">
+                                <x-ui.button
+                                    type="button"
+                                    size="xs"
+                                    variant="secondary"
+                                    icon="pencil"
+                                    x-on:click="$dispatch('open-edit-billing-modal', { reopen_preview_type: '' })"
+                                >
+                                    Edit Materials &amp; Expenses
+                                </x-ui.button>
+
+                                @if (! $rep->hasQuotation())
+                                    <form method="POST" action="{{ route('technician.visits.billing-document.generate', $visit) }}" class="inline">
+                                        @csrf
+                                        <input type="hidden" name="type" value="quotation">
+                                        <x-ui.button type="submit" size="xs" variant="outline" icon="file-spreadsheet">
+                                            Create Quotation
+                                        </x-ui.button>
+                                    </form>
+                                @endif
+
+                                @if (! $rep->hasInvoice())
+                                    <form method="POST" action="{{ route('technician.visits.billing-document.generate', $visit) }}" class="inline">
+                                        @csrf
+                                        <input type="hidden" name="type" value="invoice">
+                                        <x-ui.button type="submit" size="xs" variant="primary" icon="receipt">
+                                            Create Invoice
+                                        </x-ui.button>
+                                    </form>
+                                @endif
+                            </div>
+                        </div>
                     </div>
                 </x-ui.card>
             @elseif ($visit->status === \App\Enums\ServiceVisitStatus::InProgress)
                 <x-ui.card title="Complete Job & Submit Structured Service Report">
-                    <form method="POST" action="{{ route('technician.visits.complete', $visit) }}" enctype="multipart/form-data" class="space-y-4">
+                    <form
+                        id="complete-job-report-form"
+                        x-ref="completeReportForm"
+                        method="POST"
+                        action="{{ route('technician.visits.complete', $visit) }}"
+                        enctype="multipart/form-data"
+                        class="space-y-4"
+                        x-data="{
+                            billingDocType: 'skip',
+                            submitWithDoc(type) {
+                                const form = document.getElementById('complete-job-report-form');
+                                if (!form) return;
+                                this.billingDocType = type;
+                                const hiddenInput = form.querySelector('input[name=&quot;billing_document_type&quot;]');
+                                if (hiddenInput) hiddenInput.value = type;
+                                this.$dispatch('close-modal', 'billing-document-choice-modal');
+                                HTMLFormElement.prototype.submit.call(form);
+                            },
+                            openBillingChoice() {
+                                const form = document.getElementById('complete-job-report-form');
+                                if (form && form.reportValidity()) {
+                                    this.$dispatch('open-modal', 'billing-document-choice-modal');
+                                }
+                            }
+                        }"
+                    >
                         @csrf
+                        <input type="hidden" name="billing_document_type" :value="billingDocType">
                         <x-ui.textarea label="Problem Description" name="problem_description" rows="2" required>{{ old('problem_description', $visit->complaint?->description) }}</x-ui.textarea>
                         <x-ui.textarea label="Problems Identified" name="problems_identified" rows="2" placeholder="Root causes found onsite...">{{ old('problems_identified') }}</x-ui.textarea>
                         <x-ui.textarea label="Work Performed" name="work_performed" rows="3" placeholder="Detailed steps performed to restore CCTV / network service..." required>{{ old('work_performed') }}</x-ui.textarea>
@@ -227,8 +364,41 @@
                         </label>
 
                         <div class="pt-2 flex justify-end">
-                            <x-ui.button type="submit" variant="primary" icon="check-circle-2">Complete Job &amp; Submit Report</x-ui.button>
+                            <x-ui.button type="button" x-on:click="openBillingChoice()" variant="primary" icon="check-circle-2">Complete Job &amp; Submit Report</x-ui.button>
                         </div>
+
+                        {{-- Billing Document Selection Modal --}}
+                        <x-ui.modal name="billing-document-choice-modal" title="Generate Quotation or Invoice?" subtitle="Choose a document to generate with your service report, or skip to submit report only." maxWidth="md">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <button
+                                    type="button"
+                                    x-on:click="submitWithDoc('quotation')"
+                                    class="flex flex-col items-center justify-center gap-2 rounded-xl border border-brand-200 bg-brand-50/60 hover:bg-brand-100/80 p-4 text-center transition-colors cursor-pointer"
+                                >
+                                    <x-ui.icon name="file-spreadsheet" class="w-6 h-6 text-brand-700" />
+                                    <span class="text-sm font-bold text-navy-900">Quotation</span>
+                                    <span class="text-[11px] text-slate-600">Estimate PDF</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    x-on:click="submitWithDoc('invoice')"
+                                    class="flex flex-col items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100/80 p-4 text-center transition-colors cursor-pointer"
+                                >
+                                    <x-ui.icon name="receipt" class="w-6 h-6 text-emerald-700" />
+                                    <span class="text-sm font-bold text-navy-900">Invoice</span>
+                                    <span class="text-[11px] text-slate-600">Final Bill PDF</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    x-on:click="submitWithDoc('skip')"
+                                    class="flex flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 p-4 text-center transition-colors cursor-pointer"
+                                >
+                                    <x-ui.icon name="skip-forward" class="w-6 h-6 text-slate-600" />
+                                    <span class="text-sm font-bold text-navy-900">Skip</span>
+                                    <span class="text-[11px] text-slate-600">Report Only</span>
+                                </button>
+                            </div>
+                        </x-ui.modal>
                     </form>
                 </x-ui.card>
             @else
@@ -252,6 +422,9 @@
                                 <p class="font-semibold text-navy-900">{{ $material->material_name }}</p>
                                 <p class="text-slate-600">
                                     {{ number_format((float) $material->quantity, 2) }} {{ $material->unit }}
+                                    @if ($material->unit_cost !== null)
+                                        &middot; Unit: {{ number_format((float) $material->unit_cost, 2) }}
+                                    @endif
                                     @if ($material->part_code)
                                         &middot; {{ $material->part_code }}
                                     @endif
@@ -260,7 +433,7 @@
                                     <p class="text-slate-500">{{ $material->notes }}</p>
                                 @endif
                             </div>
-                            @if (! $visit->report)
+                            @if ($visit->status !== \App\Enums\ServiceVisitStatus::Cancelled)
                                 <form method="POST" action="{{ route('technician.visits.materials.destroy', [$visit, $material]) }}">
                                     @csrf
                                     @method('DELETE')
@@ -273,7 +446,7 @@
                     @endforelse
                 </div>
 
-                @if (! $visit->report && $visit->status !== \App\Enums\ServiceVisitStatus::Cancelled)
+                @if ($visit->status !== \App\Enums\ServiceVisitStatus::Cancelled)
                     <form
                         method="POST"
                         action="{{ route('technician.visits.materials.store', $visit) }}"
@@ -281,6 +454,7 @@
                         x-data="{
                             addNewMode: {{ old('save_to_catalog') ? 'true' : 'false' }},
                             selectedMaterialId: '{{ old('material_id', '') }}',
+                            quantity: '{{ old('quantity', '1') }}',
                             unit: '{{ old('unit', 'pcs') }}',
                             partCode: '{{ old('part_code', '') }}',
                             unitCost: '{{ old('unit_cost', '') }}',
@@ -289,11 +463,12 @@
                                 'name' => $m->name,
                                 'part_code' => $m->part_code ?? '',
                                 'default_unit' => $m->default_unit ?: 'pcs',
-                                'default_unit_cost' => $m->default_unit_cost !== null ? (string) $m->default_unit_cost : '',
+                                'default_unit_cost' => $m->default_unit_cost !== null ? number_format((float) $m->default_unit_cost, 2, '.', '') : '',
                             ])->values()),
                             onSelectMaterial(id) {
                                 const found = this.catalog.find(m => m.id === String(id));
                                 if (found) {
+                                    this.quantity = '1';
                                     this.unit = found.default_unit || 'pcs';
                                     this.partCode = found.part_code || '';
                                     this.unitCost = found.default_unit_cost || '';
@@ -303,6 +478,10 @@
                                 this.addNewMode = newMode;
                                 if (newMode) {
                                     this.selectedMaterialId = '';
+                                    this.quantity = '1';
+                                    this.unit = 'pcs';
+                                    this.partCode = '';
+                                    this.unitCost = '';
                                 }
                             }
                         }"
@@ -353,18 +532,142 @@
                         </div>
 
                         <div class="grid grid-cols-2 gap-2">
-                            <x-ui.input label="Quantity" name="quantity" type="number" step="0.01" min="0.01" value="1" required />
+                            <x-ui.input label="Quantity" name="quantity" type="number" step="0.01" min="0.01" x-model="quantity" required />
                             <x-ui.input label="Unit" name="unit" x-model="unit" placeholder="pcs / meters" required />
                         </div>
                         <div class="grid grid-cols-2 gap-2">
                             <x-ui.input label="Part Code (Optional)" name="part_code" x-model="partCode" placeholder="SKU / Model" />
-                            <x-ui.input label="Unit Cost (Optional)" name="unit_cost" type="number" step="0.01" min="0" x-model="unitCost" placeholder="0.00" />
+                            <x-ui.input label="Unit Cost" name="unit_cost" type="number" step="0.01" min="0" x-model="unitCost" placeholder="0.00" required />
                         </div>
                         <x-ui.input label="Notes (Optional)" name="notes" placeholder="Used for gate uplink..." />
                         <x-ui.button type="submit" size="sm" variant="outline" icon="plus" class="w-full justify-center">Add Material</x-ui.button>
                     </form>
                 @endif
             </x-ui.card>
+
+            {{-- Other Expenses Card --}}
+            <x-ui.card title="Other Expenses ({{ $visit->expenses->count() }})">
+                <div class="space-y-2 mb-4">
+                    @forelse ($visit->expenses as $expense)
+                        <div class="flex items-start justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs bg-slate-50/70">
+                            <div>
+                                <p class="font-semibold text-navy-900">{{ $expense->expense_name }}</p>
+                                <p class="text-slate-600">Price: {{ number_format((float) $expense->price, 2) }}</p>
+                                @if ($expense->notes)
+                                    <p class="text-slate-500">{{ $expense->notes }}</p>
+                                @endif
+                            </div>
+                            @if ($visit->status !== \App\Enums\ServiceVisitStatus::Cancelled)
+                                <form method="POST" action="{{ route('technician.visits.expenses.destroy', [$visit, $expense]) }}">
+                                    @csrf
+                                    @method('DELETE')
+                                    <x-ui.button type="submit" size="xs" variant="danger" icon="trash-2"></x-ui.button>
+                                </form>
+                            @endif
+                        </div>
+                    @empty
+                        <p class="text-xs text-slate-500 italic">No expenses logged yet.</p>
+                    @endforelse
+                </div>
+
+                @if ($visit->expenses->isNotEmpty())
+                    <div class="mb-4 rounded-lg bg-brand-50/70 border border-brand-100 px-3 py-2 text-xs flex items-center justify-between">
+                        <span class="font-semibold text-slate-700">Expenses Subtotal</span>
+                        <span class="font-bold text-brand-700">{{ number_format((float) $visit->expenses->sum('price'), 2) }}</span>
+                    </div>
+                @endif
+
+                @if ($visit->status !== \App\Enums\ServiceVisitStatus::Cancelled)
+                    <form
+                        method="POST"
+                        action="{{ route('technician.visits.expenses.store', $visit) }}"
+                        class="space-y-3 pt-3 border-t border-slate-100"
+                        x-data="{
+                            addNewExpenseMode: {{ old('save_to_catalog') ? 'true' : 'false' }},
+                            selectedExpenseId: '{{ old('expense_id', '') }}',
+                            price: '{{ old('price', '') }}',
+                            catalog: @js($catalogExpenses->map(fn ($e) => [
+                                'id' => (string) $e->id,
+                                'name' => $e->name,
+                                'default_price' => $e->default_price !== null ? number_format((float) $e->default_price, 2, '.', '') : '',
+                            ])->values()),
+                            onSelectExpense(id) {
+                                const found = this.catalog.find(e => e.id === String(id));
+                                if (found) {
+                                    this.price = found.default_price || '';
+                                }
+                            },
+                            toggleExpenseMode(newMode) {
+                                this.addNewExpenseMode = newMode;
+                                if (newMode) {
+                                    this.selectedExpenseId = '';
+                                    this.price = '';
+                                }
+                            }
+                        }"
+                    >
+                        @csrf
+                        <div x-show="!addNewExpenseMode" class="space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <label for="expense_id" class="block text-sm font-medium text-navy-900">Expense Name <span class="text-rose-500">*</span></label>
+                                <button type="button" x-on:click="toggleExpenseMode(true)" class="text-xs font-semibold text-brand-600 hover:text-brand-700 cursor-pointer">+ Add New Expense</button>
+                            </div>
+                            <select
+                                id="expense_id"
+                                name="expense_id"
+                                x-model="selectedExpenseId"
+                                x-on:change="onSelectExpense($event.target.value)"
+                                :disabled="addNewExpenseMode"
+                                :required="!addNewExpenseMode"
+                                class="block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 shadow-2xs focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                            >
+                                <option value="">Select expense...</option>
+                                @foreach ($catalogExpenses as $catalogExp)
+                                    <option value="{{ $catalogExp->id }}">
+                                        {{ $catalogExp->name }}@if($catalogExp->default_price !== null) ({{ number_format((float) $catalogExp->default_price, 2) }})@endif
+                                    </option>
+                                @endforeach
+                            </select>
+                            @error('expense_id')<p class="text-xs text-rose-600">{{ $message }}</p>@enderror
+                        </div>
+
+                        <div x-show="addNewExpenseMode" x-cloak class="space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <label for="new_expense_name" class="block text-sm font-medium text-navy-900">New Expense Name <span class="text-rose-500">*</span></label>
+                                <button type="button" x-on:click="toggleExpenseMode(false)" class="text-xs font-semibold text-slate-500 hover:text-navy-900 cursor-pointer">Select from list</button>
+                            </div>
+                            <input type="hidden" name="save_to_catalog" value="1" :disabled="!addNewExpenseMode">
+                            <input
+                                id="new_expense_name"
+                                type="text"
+                                name="expense_name"
+                                value="{{ old('expense_name') }}"
+                                :disabled="!addNewExpenseMode"
+                                :required="addNewExpenseMode"
+                                placeholder="e.g., Transport & Fuel Charge"
+                                class="block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 shadow-2xs focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                            />
+                            <p class="text-[11px] text-slate-500">This item will be saved to the expenses catalog and added to this job.</p>
+                            @error('expense_name')<p class="text-xs text-rose-600">{{ $message }}</p>@enderror
+                        </div>
+
+                        <x-ui.input label="Price" name="price" type="number" step="0.01" min="0" x-model="price" placeholder="0.00" required />
+                        <x-ui.input label="Notes (Optional)" name="notes" placeholder="Additional expense details..." />
+                        <x-ui.button type="submit" size="sm" variant="outline" icon="plus" class="w-full justify-center">Add Expense</x-ui.button>
+                    </form>
+                @endif
+            </x-ui.card>
         </div>
     </div>
+
+    <x-ui.billing-pdf-modal :initial="session('open_billing_preview')" />
+    @if ($visit->report)
+        <x-ui.edit-billing-items-modal
+            :action-url="route('technician.visits.billing-items.update', $visit)"
+            :materials="$visit->report->materials"
+            :expenses="$visit->report->expenses"
+            :catalog-materials="$catalogMaterials"
+            :catalog-expenses="$catalogExpenses"
+        />
+    @endif
 </x-layouts.app>

@@ -8,9 +8,12 @@ use App\Enums\ServiceVisitStatus;
 use App\Enums\TechnicianDutyStatus;
 use App\Exceptions\DomainException;
 use App\Models\Complaint;
+use App\Models\ComplaintMaterial;
+use App\Models\Expense;
 use App\Models\Material;
 use App\Models\ServiceReport;
 use App\Models\ServiceReportAttachment;
+use App\Models\ServiceReportExpense;
 use App\Models\ServiceReportMaterial;
 use App\Models\ServiceVisit;
 use App\Models\Technician;
@@ -33,6 +36,8 @@ class FieldMaintenanceService
         private readonly LocationTrackingService $trackingService,
         private readonly NotificationDispatchService $notifier,
         private readonly MaterialService $materialService,
+        private readonly ExpenseService $expenseService,
+        private readonly CustomerInvoiceService $customerInvoiceService,
     ) {}
 
     public function markEnRoute(
@@ -270,46 +275,486 @@ class FieldMaintenanceService
             throw new DomainException('Cannot add materials to a cancelled or no-show visit.', 'INVALID_VISIT_STATE', 422);
         }
 
-        $materialId = ! empty($data['material_id']) ? (int) $data['material_id'] : null;
-        $materialName = isset($data['material_name']) ? trim((string) $data['material_name']) : '';
-        $partCode = isset($data['part_code']) && trim((string) $data['part_code']) !== '' ? trim((string) $data['part_code']) : null;
-        $unit = isset($data['unit']) && trim((string) $data['unit']) !== '' ? trim((string) $data['unit']) : null;
-        $unitCost = isset($data['unit_cost']) && $data['unit_cost'] !== '' ? (float) $data['unit_cost'] : null;
+        return DB::transaction(function () use ($visit, $data, $actor): ServiceReportMaterial {
+            $materialId = ! empty($data['material_id']) ? (int) $data['material_id'] : null;
+            $materialName = isset($data['material_name']) ? trim((string) $data['material_name']) : '';
+            $partCode = isset($data['part_code']) && trim((string) $data['part_code']) !== '' ? trim((string) $data['part_code']) : null;
+            $unit = isset($data['unit']) && trim((string) $data['unit']) !== '' ? trim((string) $data['unit']) : null;
+            $hasExplicitUnitCost = array_key_exists('unit_cost', $data) && $data['unit_cost'] !== null && $data['unit_cost'] !== '';
+            $unitCost = $hasExplicitUnitCost ? (float) $data['unit_cost'] : null;
 
-        if ($materialId !== null) {
-            $catalogMaterial = Material::query()->findOrFail($materialId);
-            $materialName = $catalogMaterial->name;
-            $partCode ??= $catalogMaterial->part_code;
-            $unit ??= $catalogMaterial->default_unit ?: 'pcs';
-            $unitCost ??= $catalogMaterial->default_unit_cost !== null ? (float) $catalogMaterial->default_unit_cost : null;
-        } elseif (! empty($data['save_to_catalog']) && $materialName !== '') {
-            $catalogMaterial = $this->materialService->findOrCreateByName([
-                'name' => $materialName,
+            if ($materialId !== null) {
+                $catalogMaterial = Material::query()->findOrFail($materialId);
+                $materialName = $catalogMaterial->name;
+                $partCode ??= $catalogMaterial->part_code;
+                $unit ??= $catalogMaterial->default_unit ?: 'pcs';
+                $unitCost ??= $catalogMaterial->default_unit_cost !== null ? (float) $catalogMaterial->default_unit_cost : 0.0;
+            } elseif (! empty($data['save_to_catalog']) && $materialName !== '') {
+                $catalogMaterial = $this->materialService->findOrCreateByName([
+                    'name' => $materialName,
+                    'part_code' => $partCode,
+                    'default_unit' => $unit ?? 'pcs',
+                    'default_unit_cost' => $unitCost ?? 0.0,
+                ], $actor);
+
+                $materialId = $catalogMaterial->id;
+                $materialName = $catalogMaterial->name;
+                $partCode ??= $catalogMaterial->part_code;
+                $unit ??= $catalogMaterial->default_unit ?: 'pcs';
+            }
+
+            $quantity = (float) ($data['quantity'] ?? 1);
+            $resolvedUnit = $unit ?? 'pcs';
+            $resolvedUnitCost = $unitCost ?? 0.0;
+            $totalCost = round($quantity * $resolvedUnitCost, 2);
+            $notes = isset($data['notes']) && trim((string) $data['notes']) !== '' ? trim((string) $data['notes']) : null;
+
+            $reportMaterial = ServiceReportMaterial::query()->create([
+                'service_visit_id' => $visit->id,
+                'service_report_id' => $visit->report?->id,
+                'material_id' => $materialId,
+                'material_name' => $materialName,
                 'part_code' => $partCode,
-                'default_unit' => $unit ?? 'pcs',
-                'default_unit_cost' => $unitCost,
-            ], $actor);
+                'quantity' => $quantity,
+                'unit' => $resolvedUnit,
+                'unit_cost' => $resolvedUnitCost,
+                'notes' => $notes,
+            ]);
 
-            $materialId = $catalogMaterial->id;
-            $materialName = $catalogMaterial->name;
-        }
+            if ($visit->complaint_id !== null) {
+                ComplaintMaterial::query()->create([
+                    'complaint_id' => $visit->complaint_id,
+                    'service_visit_id' => $visit->id,
+                    'service_report_id' => $visit->report?->id,
+                    'service_report_material_id' => $reportMaterial->id,
+                    'material_id' => $materialId,
+                    'material_name' => $materialName,
+                    'part_code' => $partCode,
+                    'quantity' => $quantity,
+                    'unit' => $resolvedUnit,
+                    'unit_cost' => $resolvedUnitCost,
+                    'total_cost' => $totalCost,
+                    'notes' => $notes,
+                    'created_by_user_id' => $actor?->id,
+                ]);
+            }
 
-        return ServiceReportMaterial::query()->create([
-            'service_visit_id' => $visit->id,
-            'service_report_id' => $visit->report?->id,
-            'material_id' => $materialId,
-            'material_name' => $materialName,
-            'part_code' => $partCode,
-            'quantity' => (float) ($data['quantity'] ?? 1),
-            'unit' => $unit ?? 'pcs',
-            'unit_cost' => $unitCost,
-            'notes' => isset($data['notes']) && trim((string) $data['notes']) !== '' ? trim((string) $data['notes']) : null,
-        ]);
+            if ($visit->report !== null) {
+                $visit->report->touch();
+                if ($visit->report->hasInvoice()) {
+                    $this->customerInvoiceService->syncFromServiceReport($visit->report, $actor);
+                }
+            }
+
+            return $reportMaterial;
+        });
+    }
+
+    public function updateMaterial(ServiceReportMaterial $material, array $data, ?User $actor = null): ServiceReportMaterial
+    {
+        return DB::transaction(function () use ($material, $data, $actor): ServiceReportMaterial {
+            $materialId = array_key_exists('material_id', $data)
+                ? (! empty($data['material_id']) ? (int) $data['material_id'] : null)
+                : $material->material_id;
+            $materialName = array_key_exists('material_name', $data)
+                ? trim((string) $data['material_name'])
+                : (string) $material->material_name;
+            $partCode = array_key_exists('part_code', $data)
+                ? (trim((string) $data['part_code']) !== '' ? trim((string) $data['part_code']) : null)
+                : $material->part_code;
+            $unit = array_key_exists('unit', $data)
+                ? (trim((string) $data['unit']) !== '' ? trim((string) $data['unit']) : null)
+                : $material->unit;
+            $hasExplicitUnitCost = array_key_exists('unit_cost', $data) && $data['unit_cost'] !== null && $data['unit_cost'] !== '';
+            $unitCost = $hasExplicitUnitCost ? (float) $data['unit_cost'] : null;
+
+            if ($materialId !== null && ($materialName === '' || $materialId !== $material->material_id)) {
+                $catalogMaterial = Material::query()->findOrFail($materialId);
+                if ($materialName === '' || ! array_key_exists('material_name', $data)) {
+                    $materialName = $catalogMaterial->name;
+                }
+                $partCode ??= $catalogMaterial->part_code;
+                $unit ??= $catalogMaterial->default_unit ?: 'pcs';
+                $unitCost ??= $catalogMaterial->default_unit_cost !== null ? (float) $catalogMaterial->default_unit_cost : 0.0;
+            } elseif (! empty($data['save_to_catalog']) && $materialName !== '') {
+                $catalogMaterial = $this->materialService->findOrCreateByName([
+                    'name' => $materialName,
+                    'part_code' => $partCode,
+                    'default_unit' => $unit ?? 'pcs',
+                    'default_unit_cost' => $unitCost ?? (float) ($material->unit_cost ?? 0.0),
+                ], $actor);
+
+                $materialId = $catalogMaterial->id;
+                $materialName = $catalogMaterial->name;
+                $partCode ??= $catalogMaterial->part_code;
+                $unit ??= $catalogMaterial->default_unit ?: 'pcs';
+            }
+
+            if ($materialName === '') {
+                throw new DomainException('Material name is required.', 'MATERIAL_NAME_REQUIRED', 422);
+            }
+
+            $quantity = array_key_exists('quantity', $data) && $data['quantity'] !== null && $data['quantity'] !== ''
+                ? (float) $data['quantity']
+                : (float) $material->quantity;
+            $resolvedUnit = $unit ?? $material->unit ?? 'pcs';
+            $resolvedUnitCost = $unitCost ?? (float) ($material->unit_cost ?? 0.0);
+            $totalCost = round($quantity * $resolvedUnitCost, 2);
+            $notes = array_key_exists('notes', $data)
+                ? (trim((string) $data['notes']) !== '' ? trim((string) $data['notes']) : null)
+                : $material->notes;
+
+            $material->update([
+                'material_id' => $materialId,
+                'material_name' => $materialName,
+                'part_code' => $partCode,
+                'quantity' => $quantity,
+                'unit' => $resolvedUnit,
+                'unit_cost' => $resolvedUnitCost,
+                'notes' => $notes,
+            ]);
+
+            ComplaintMaterial::query()
+                ->where('service_report_material_id', $material->id)
+                ->update([
+                    'material_id' => $materialId,
+                    'material_name' => $materialName,
+                    'part_code' => $partCode,
+                    'quantity' => $quantity,
+                    'unit' => $resolvedUnit,
+                    'unit_cost' => $resolvedUnitCost,
+                    'total_cost' => $totalCost,
+                    'notes' => $notes,
+                ]);
+
+            if ($material->serviceReport !== null) {
+                $material->serviceReport->touch();
+                if ($material->serviceReport->hasInvoice()) {
+                    $this->customerInvoiceService->syncFromServiceReport($material->serviceReport, $actor);
+                }
+            }
+
+            return $material->fresh();
+        });
     }
 
     public function removeMaterial(ServiceReportMaterial $material): void
     {
-        $material->delete();
+        DB::transaction(function () use ($material): void {
+            $report = $material->serviceReport;
+            ComplaintMaterial::query()
+                ->where('service_report_material_id', $material->id)
+                ->delete();
+            $material->delete();
+            if ($report !== null) {
+                $report->touch();
+                if ($report->hasInvoice()) {
+                    $this->customerInvoiceService->syncFromServiceReport($report);
+                }
+            }
+        });
+    }
+
+    public function addExpense(ServiceVisit $visit, array $data, ?User $actor = null): ServiceReportExpense
+    {
+        if (in_array($visit->status, [ServiceVisitStatus::Cancelled, ServiceVisitStatus::NoShow], true)) {
+            throw new DomainException('Cannot add expenses to a cancelled or no-show visit.', 'INVALID_VISIT_STATE', 422);
+        }
+
+        return DB::transaction(function () use ($visit, $data, $actor): ServiceReportExpense {
+            $expenseId = ! empty($data['expense_id']) ? (int) $data['expense_id'] : null;
+            $expenseName = isset($data['expense_name']) ? trim((string) $data['expense_name']) : '';
+            $hasExplicitPrice = array_key_exists('price', $data) && $data['price'] !== null && $data['price'] !== '';
+            $price = $hasExplicitPrice ? (float) $data['price'] : null;
+
+            if ($expenseId !== null) {
+                $catalogExpense = Expense::query()->findOrFail($expenseId);
+                $expenseName = $catalogExpense->name;
+                $price ??= $catalogExpense->default_price !== null ? (float) $catalogExpense->default_price : 0.0;
+            } elseif (! empty($data['save_to_catalog']) && $expenseName !== '') {
+                $catalogExpense = $this->expenseService->findOrCreateByName([
+                    'name' => $expenseName,
+                    'default_price' => $price ?? 0.0,
+                ], $actor);
+
+                $expenseId = $catalogExpense->id;
+                $expenseName = $catalogExpense->name;
+            }
+
+            if ($expenseName === '') {
+                throw new DomainException('Expense name is required.', 'EXPENSE_NAME_REQUIRED', 422);
+            }
+
+            $notes = isset($data['notes']) && trim((string) $data['notes']) !== '' ? trim((string) $data['notes']) : null;
+
+            $expense = ServiceReportExpense::query()->create([
+                'service_visit_id' => $visit->id,
+                'service_report_id' => $visit->report?->id,
+                'expense_id' => $expenseId,
+                'expense_name' => $expenseName,
+                'price' => round($price ?? 0.0, 2),
+                'notes' => $notes,
+            ]);
+
+            if ($visit->report !== null) {
+                $visit->report->touch();
+                if ($visit->report->hasInvoice()) {
+                    $this->customerInvoiceService->syncFromServiceReport($visit->report, $actor);
+                }
+            }
+
+            return $expense;
+        });
+    }
+
+    public function updateExpense(ServiceReportExpense $expense, array $data, ?User $actor = null): ServiceReportExpense
+    {
+        return DB::transaction(function () use ($expense, $data, $actor): ServiceReportExpense {
+            $expenseId = array_key_exists('expense_id', $data)
+                ? (! empty($data['expense_id']) ? (int) $data['expense_id'] : null)
+                : $expense->expense_id;
+            $expenseName = array_key_exists('expense_name', $data)
+                ? trim((string) $data['expense_name'])
+                : (string) $expense->expense_name;
+            $hasExplicitPrice = array_key_exists('price', $data) && $data['price'] !== null && $data['price'] !== '';
+            $price = $hasExplicitPrice ? (float) $data['price'] : null;
+
+            if ($expenseId !== null && ($expenseName === '' || $expenseId !== $expense->expense_id)) {
+                $catalogExpense = Expense::query()->findOrFail($expenseId);
+                if ($expenseName === '' || ! array_key_exists('expense_name', $data)) {
+                    $expenseName = $catalogExpense->name;
+                }
+                $price ??= $catalogExpense->default_price !== null ? (float) $catalogExpense->default_price : 0.0;
+            } elseif (! empty($data['save_to_catalog']) && $expenseName !== '') {
+                $catalogExpense = $this->expenseService->findOrCreateByName([
+                    'name' => $expenseName,
+                    'default_price' => $price ?? (float) $expense->price,
+                ], $actor);
+
+                $expenseId = $catalogExpense->id;
+                $expenseName = $catalogExpense->name;
+            }
+
+            if ($expenseName === '') {
+                throw new DomainException('Expense name is required.', 'EXPENSE_NAME_REQUIRED', 422);
+            }
+
+            $notes = array_key_exists('notes', $data)
+                ? (trim((string) $data['notes']) !== '' ? trim((string) $data['notes']) : null)
+                : $expense->notes;
+
+            $expense->update([
+                'expense_id' => $expenseId,
+                'expense_name' => $expenseName,
+                'price' => round($price ?? (float) $expense->price, 2),
+                'notes' => $notes,
+            ]);
+
+            if ($expense->serviceReport !== null) {
+                $expense->serviceReport->touch();
+                if ($expense->serviceReport->hasInvoice()) {
+                    $this->customerInvoiceService->syncFromServiceReport($expense->serviceReport, $actor);
+                }
+            }
+
+            return $expense->fresh();
+        });
+    }
+
+    public function removeExpense(ServiceReportExpense $expense): void
+    {
+        $report = $expense->serviceReport;
+        $expense->delete();
+        if ($report !== null) {
+            $report->touch();
+            if ($report->hasInvoice()) {
+                $this->customerInvoiceService->syncFromServiceReport($report);
+            }
+        }
+    }
+
+    public function generateBillingDocument(ServiceReport $report, string $type, User $actor): ServiceReport
+    {
+        $normalized = strtolower(trim($type));
+        if (! in_array($normalized, ['quotation', 'invoice'], true)) {
+            throw new DomainException('Invalid billing document type. Must be quotation or invoice.', 'INVALID_BILLING_TYPE', 422);
+        }
+
+        $tz = config('app.timezone', 'Asia/Colombo');
+
+        return DB::transaction(function () use ($report, $normalized, $actor, $tz): ServiceReport {
+            /** @var ServiceReport $locked */
+            $locked = ServiceReport::query()
+                ->whereKey($report->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $now = now($tz);
+            $updates = [];
+
+            if ($normalized === 'quotation' && ! $locked->hasQuotation()) {
+                $quotationNumber = $this->codeGenerator->nextQuotationCode();
+                $updates['quotation_number'] = $quotationNumber;
+                $updates['quotation_generated_at'] = $now;
+                if (! $locked->hasInvoice()) {
+                    $updates['billing_document_type'] = 'quotation';
+                    $updates['billing_document_number'] = $quotationNumber;
+                    $updates['billing_document_generated_at'] = $now;
+                }
+            } elseif ($normalized === 'invoice' && ! $locked->hasInvoice()) {
+                $invoiceNumber = $this->codeGenerator->nextInvoiceCode();
+                $updates['invoice_number'] = $invoiceNumber;
+                $updates['invoice_generated_at'] = $now;
+                // Keep legacy single-document columns aligned with invoice when both exist
+                $updates['billing_document_type'] = 'invoice';
+                $updates['billing_document_number'] = $invoiceNumber;
+                $updates['billing_document_generated_at'] = $now;
+            }
+
+            if ($updates !== []) {
+                $locked->update($updates);
+            }
+
+            if ($normalized === 'invoice') {
+                $this->customerInvoiceService->syncFromServiceReport($locked->fresh(), $actor);
+            }
+
+            return $locked->fresh([
+                'serviceVisit.worksite',
+                'serviceVisit.complaint.customer.user',
+                'technician.user',
+                'attachments',
+                'materials',
+                'expenses',
+            ]);
+        });
+    }
+
+    /**
+     * Atomically replace/sync a ServiceReport's used materials and other expenses.
+     *
+     * @param  array<int, array<string, mixed>>  $materials
+     * @param  array<int, array<string, mixed>>  $expenses
+     */
+    public function syncBillingItems(
+        ServiceReport $report,
+        array $materials,
+        array $expenses,
+        ?User $actor = null
+    ): ServiceReport {
+        return DB::transaction(function () use ($report, $materials, $expenses, $actor): ServiceReport {
+            /** @var ServiceReport $lockedReport */
+            $lockedReport = ServiceReport::query()
+                ->with(['serviceVisit'])
+                ->whereKey($report->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $visit = $lockedReport->serviceVisit;
+            if ($visit === null) {
+                throw new DomainException('Service visit not found for this report.', 'VISIT_NOT_FOUND', 404);
+            }
+
+            $existingMaterials = ServiceReportMaterial::query()
+                ->where(function ($q) use ($lockedReport, $visit): void {
+                    $q->where('service_report_id', $lockedReport->id)
+                        ->orWhere('service_visit_id', $visit->id);
+                })
+                ->get()
+                ->keyBy('id');
+
+            $keptMaterialIds = [];
+            foreach ($materials as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $hasIdentity = ! empty($row['material_id']) || (isset($row['material_name']) && trim((string) $row['material_name']) !== '');
+                if (! $hasIdentity) {
+                    continue;
+                }
+
+                $rowId = ! empty($row['id']) ? (int) $row['id'] : null;
+                if ($rowId !== null && $existingMaterials->has($rowId)) {
+                    $updated = $this->updateMaterial($existingMaterials->get($rowId), $row, $actor);
+                    if ($updated->service_report_id !== $lockedReport->id) {
+                        $updated->update(['service_report_id' => $lockedReport->id]);
+                    }
+                    $keptMaterialIds[] = $updated->id;
+                } else {
+                    $created = $this->addMaterial($visit, $row, $actor);
+                    if ($created->service_report_id !== $lockedReport->id) {
+                        $created->update(['service_report_id' => $lockedReport->id]);
+                        ComplaintMaterial::query()
+                            ->where('service_report_material_id', $created->id)
+                            ->update(['service_report_id' => $lockedReport->id]);
+                    }
+                    $keptMaterialIds[] = $created->id;
+                }
+            }
+
+            foreach ($existingMaterials as $existing) {
+                if (! in_array($existing->id, $keptMaterialIds, true)) {
+                    $this->removeMaterial($existing);
+                }
+            }
+
+            $existingExpenses = ServiceReportExpense::query()
+                ->where(function ($q) use ($lockedReport, $visit): void {
+                    $q->where('service_report_id', $lockedReport->id)
+                        ->orWhere('service_visit_id', $visit->id);
+                })
+                ->get()
+                ->keyBy('id');
+
+            $keptExpenseIds = [];
+            foreach ($expenses as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $hasIdentity = ! empty($row['expense_id']) || (isset($row['expense_name']) && trim((string) $row['expense_name']) !== '');
+                if (! $hasIdentity) {
+                    continue;
+                }
+
+                $rowId = ! empty($row['id']) ? (int) $row['id'] : null;
+                if ($rowId !== null && $existingExpenses->has($rowId)) {
+                    $updated = $this->updateExpense($existingExpenses->get($rowId), $row, $actor);
+                    if ($updated->service_report_id !== $lockedReport->id) {
+                        $updated->update(['service_report_id' => $lockedReport->id]);
+                    }
+                    $keptExpenseIds[] = $updated->id;
+                } else {
+                    $created = $this->addExpense($visit, $row, $actor);
+                    if ($created->service_report_id !== $lockedReport->id) {
+                        $created->update(['service_report_id' => $lockedReport->id]);
+                    }
+                    $keptExpenseIds[] = $created->id;
+                }
+            }
+
+            foreach ($existingExpenses as $existing) {
+                if (! in_array($existing->id, $keptExpenseIds, true)) {
+                    $this->removeExpense($existing);
+                }
+            }
+
+            $lockedReport->touch();
+
+            $freshReport = $lockedReport->fresh([
+                'serviceVisit.worksite',
+                'serviceVisit.complaint.customer.user',
+                'technician.user',
+                'attachments',
+                'materials',
+                'expenses',
+            ]);
+
+            if ($freshReport->hasInvoice()) {
+                $this->customerInvoiceService->syncFromServiceReport($freshReport, $actor);
+            }
+
+            return $freshReport;
+        });
     }
 
     /**
@@ -366,12 +811,28 @@ class FieldMaintenanceService
             if (! empty($data['materials']) && is_array($data['materials'])) {
                 foreach ($data['materials'] as $materialRow) {
                     if (! empty($materialRow['material_name'])) {
-                        $this->addMaterial($lockedVisit, $materialRow);
+                        $this->addMaterial($lockedVisit, $materialRow, $actor);
+                    }
+                }
+            }
+
+            if (! empty($data['expenses']) && is_array($data['expenses'])) {
+                foreach ($data['expenses'] as $expenseRow) {
+                    if (! empty($expenseRow['expense_name']) && isset($expenseRow['price']) && $expenseRow['price'] !== '') {
+                        $this->addExpense($lockedVisit, $expenseRow, $actor);
                     }
                 }
             }
 
             $signaturePath = $this->storeCustomerSignature($lockedVisit, $signatureFile, $data['customer_signature_data'] ?? null);
+
+            $rawDocType = strtolower(trim((string) ($data['billing_document_type'] ?? '')));
+            $billingDocumentType = in_array($rawDocType, ['quotation', 'invoice'], true) ? $rawDocType : null;
+            $billingDocumentNumber = match ($billingDocumentType) {
+                'quotation' => $this->codeGenerator->nextQuotationCode(),
+                'invoice' => $this->codeGenerator->nextInvoiceCode(),
+                default => null,
+            };
 
             $report = ServiceReport::query()->create([
                 'report_number' => $this->codeGenerator->nextReportCode(),
@@ -392,6 +853,13 @@ class FieldMaintenanceService
                 'customer_signature_path' => $signaturePath,
                 'signed_at' => $signaturePath ? $now : null,
                 'submitted_at' => $now,
+                'billing_document_type' => $billingDocumentType,
+                'billing_document_number' => $billingDocumentNumber,
+                'billing_document_generated_at' => $billingDocumentType ? $now : null,
+                'quotation_number' => $billingDocumentType === 'quotation' ? $billingDocumentNumber : null,
+                'quotation_generated_at' => $billingDocumentType === 'quotation' ? $now : null,
+                'invoice_number' => $billingDocumentType === 'invoice' ? $billingDocumentNumber : null,
+                'invoice_generated_at' => $billingDocumentType === 'invoice' ? $now : null,
             ]);
 
             ServiceReportAttachment::query()
@@ -399,6 +867,14 @@ class FieldMaintenanceService
                 ->update(['service_report_id' => $report->id]);
 
             ServiceReportMaterial::query()
+                ->where('service_visit_id', $lockedVisit->id)
+                ->update(['service_report_id' => $report->id]);
+
+            ServiceReportExpense::query()
+                ->where('service_visit_id', $lockedVisit->id)
+                ->update(['service_report_id' => $report->id]);
+
+            ComplaintMaterial::query()
                 ->where('service_visit_id', $lockedVisit->id)
                 ->update(['service_report_id' => $report->id]);
 
@@ -449,13 +925,20 @@ class FieldMaintenanceService
                 );
             }
 
-            return $report->fresh([
+            $freshReport = $report->fresh([
                 'serviceVisit.worksite',
                 'serviceVisit.complaint.customer.user',
                 'technician.user',
                 'attachments',
                 'materials',
+                'expenses',
             ]);
+
+            if ($freshReport->hasInvoice()) {
+                $this->customerInvoiceService->syncFromServiceReport($freshReport, $actor);
+            }
+
+            return $freshReport;
         });
     }
 

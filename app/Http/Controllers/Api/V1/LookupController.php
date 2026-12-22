@@ -8,8 +8,10 @@ use App\Models\ComplaintPriority;
 use App\Models\CustomerAsset;
 use App\Models\CustomerWorksite;
 use App\Models\District;
+use App\Models\Expense;
 use App\Models\Material;
 use App\Models\TechnicianPosition;
+use App\Services\CompanyDetailService;
 use App\Services\GeoLocationService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -89,6 +91,21 @@ class LookupController extends Controller
             ->get(['id', 'name', 'part_code', 'default_unit', 'default_unit_cost', 'description']);
 
         return $this->successResponse($materials);
+    }
+
+    public function expenses(): JsonResponse
+    {
+        $expenses = Expense::query()
+            ->active()
+            ->orderBy('name')
+            ->get(['id', 'name', 'default_price', 'description']);
+
+        return $this->successResponse($expenses);
+    }
+
+    public function companyDetails(CompanyDetailService $companyDetailService): JsonResponse
+    {
+        return $this->successResponse($companyDetailService->toPublicArray());
     }
 
     public function worksiteAssets(Request $request, CustomerWorksite $worksite): JsonResponse

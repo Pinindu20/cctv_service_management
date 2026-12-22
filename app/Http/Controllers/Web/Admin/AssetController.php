@@ -9,6 +9,7 @@ use App\Http\Requests\Admin\UpdateAssetRequest;
 use App\Models\Customer;
 use App\Models\CustomerAsset;
 use App\Models\CustomerWorksite;
+use App\Models\Material;
 use App\Services\CodeGeneratorService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -98,7 +99,7 @@ class AssetController extends Controller
             ->get();
 
         $selectedWorksiteId = $request->query('worksite_id');
-        $assetTypes = CustomerAsset::ASSET_TYPES;
+        $assetTypes = $this->resolvedAssetTypes(includeExistingAssets: false);
         $statuses = AssetStatus::options();
 
         return view('admin.assets.create', compact(
@@ -240,24 +241,30 @@ class AssetController extends Controller
     /**
      * @return array<string, string>
      */
-    private function resolvedAssetTypes(?string $currentType = null): array
+    private function resolvedAssetTypes(?string $currentType = null, bool $includeExistingAssets = true): array
     {
-        $types = CustomerAsset::ASSET_TYPES;
-
-        $existingTypes = CustomerAsset::query()
-            ->distinct()
-            ->pluck('asset_type')
-            ->filter()
+        $types = Material::query()
+            ->active()
+            ->orderBy('name')
+            ->pluck('name', 'name')
             ->all();
 
-        foreach ($existingTypes as $type) {
-            if (! array_key_exists($type, $types)) {
-                $types[$type] = ucwords(str_replace('_', ' ', (string) $type));
+        if ($includeExistingAssets) {
+            $existingTypes = CustomerAsset::query()
+                ->distinct()
+                ->pluck('asset_type')
+                ->filter()
+                ->all();
+
+            foreach ($existingTypes as $type) {
+                if (! array_key_exists($type, $types)) {
+                    $types[$type] = CustomerAsset::ASSET_TYPES[$type] ?? (string) $type;
+                }
             }
         }
 
         if ($currentType && ! array_key_exists($currentType, $types)) {
-            $types[$currentType] = ucwords(str_replace('_', ' ', $currentType));
+            $types[$currentType] = CustomerAsset::ASSET_TYPES[$currentType] ?? $currentType;
         }
 
         return $types;

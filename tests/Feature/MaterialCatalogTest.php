@@ -160,12 +160,13 @@ class MaterialCatalogTest extends TestCase
             ->assertSee('Cat6 Outdoor UTP Cable')
             ->assertSee('+ Add New Material');
 
-        // 1. Add material by selecting from dropdown (material_id)
+        // 1. Add material by selecting from dropdown (material_id) with edited unit_cost -> saves into both service_report_materials and complaint_materials
         $this->actingAs($techUser)
             ->post(route('technician.visits.materials.store', $visit), [
                 'material_id' => $catalogItem->id,
                 'quantity' => 15,
                 'unit' => 'meters',
+                'unit_cost' => 210.50,
             ])
             ->assertRedirect();
 
@@ -174,6 +175,16 @@ class MaterialCatalogTest extends TestCase
             'material_id' => $catalogItem->id,
             'material_name' => 'Cat6 Outdoor UTP Cable',
             'part_code' => 'CAB-CAT6-OUT',
+            'unit_cost' => 210.50,
+        ]);
+
+        $this->assertDatabaseHas('complaint_materials', [
+            'complaint_id' => $complaint->id,
+            'service_visit_id' => $visit->id,
+            'material_id' => $catalogItem->id,
+            'material_name' => 'Cat6 Outdoor UTP Cable',
+            'unit_cost' => 210.50,
+            'total_cost' => 3157.50,
         ]);
 
         // 2. Add new material inline with save_to_catalog=1 -> inserts into materials table & visit log
@@ -193,6 +204,14 @@ class MaterialCatalogTest extends TestCase
             'service_visit_id' => $visit->id,
             'material_id' => $newCatalog->id,
             'material_name' => 'Weatherproof Surge Protector',
+        ]);
+        $this->assertDatabaseHas('complaint_materials', [
+            'complaint_id' => $complaint->id,
+            'service_visit_id' => $visit->id,
+            'material_id' => $newCatalog->id,
+            'material_name' => 'Weatherproof Surge Protector',
+            'unit_cost' => 1800,
+            'total_cost' => 1800,
         ]);
 
         // 3. Admin cannot delete a material that is referenced in service_report_materials
@@ -223,8 +242,54 @@ class MaterialCatalogTest extends TestCase
             'material_id' => $keystoneId,
             'quantity' => 4,
             'unit' => 'pcs',
+            'unit_cost' => 310,
         ])->assertCreated()
             ->assertJsonPath('data.material_id', $keystoneId)
             ->assertJsonPath('data.material_name', 'Cat6 Keystone Jack');
+
+        $this->assertDatabaseHas('complaint_materials', [
+            'complaint_id' => $complaint->id,
+            'material_id' => $keystoneId,
+            'quantity' => 4,
+            'unit_cost' => 310,
+            'total_cost' => 1240,
+        ]);
+
+        // 5. Validation requires default_unit_cost and unit_cost
+        $this->actingAs($admin)
+            ->post(route('admin.materials.store'), [
+                'name' => 'Missing Cost Material',
+                'default_unit' => 'pcs',
+            ])
+            ->assertSessionHasErrors('default_unit_cost');
+
+        Sanctum::actingAs($techUser);
+        $this->postJson('/api/v1/technician/materials', [
+            'name' => 'API Missing Cost',
+            'default_unit' => 'pcs',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('default_unit_cost');
+
+        $this->postJson("/api/v1/technician/visits/{$visit->id}/materials", [
+            'material_id' => $keystoneId,
+            'quantity' => 2,
+            'unit' => 'pcs',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('unit_cost');
+
+        // 6. Admin Equipment & Assets uses Material Type dropdown populated from materials table
+        $this->actingAs($admin)
+            ->get(route('admin.assets.create'))
+            ->assertOk()
+            ->assertSee('Material Type')
+            ->assertSee('Cat6 Outdoor UTP Cable')
+            ->assertDontSee('Equipment Type');
+
+        $this->actingAs($admin)
+            ->get(route('admin.assets.index'))
+            ->assertOk()
+            ->assertSee('Material Type')
+            ->assertSee('Cat6 Outdoor UTP Cable')
+            ->assertDontSee('Equipment Type');
     }
 }

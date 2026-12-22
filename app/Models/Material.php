@@ -41,4 +41,9 @@ class Material extends Model
     {
         return $this->hasMany(ServiceReportMaterial::class);
     }
+
+    public function complaintMaterials(): HasMany
+    {
+        return $this->hasMany(ComplaintMaterial::class);
+    }
 }

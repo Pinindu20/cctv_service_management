@@ -83,4 +83,14 @@ class Customer extends Model
     {
         return $this->hasMany(ComplaintFeedback::class);
     }
+
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(CustomerInvoice::class);
+    }
+
+    public function invoicePayments(): HasMany
+    {
+        return $this->hasMany(CustomerInvoicePayment::class);
+    }
 }

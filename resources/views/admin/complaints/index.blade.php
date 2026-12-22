@@ -91,7 +91,11 @@
                             @endif
                         </td>
                         <td class="px-5 py-3.5 text-xs">
-                            <p class="font-medium text-navy-900">{{ $complaint->customer?->user?->name }}</p>
+                            @if ($complaint->customer)
+                                <a href="{{ route('admin.customers.outstanding', $complaint->customer) }}" class="font-medium text-navy-900 hover:text-brand-600 hover:underline">{{ $complaint->customer->user?->name }}</a>
+                            @else
+                                <p class="font-medium text-navy-900">—</p>
+                            @endif
                             <p class="text-slate-500">{{ $complaint->worksite?->site_name }} ({{ $complaint->worksite?->district?->name }})</p>
                         </td>
                         <td class="px-5 py-3.5 text-xs">

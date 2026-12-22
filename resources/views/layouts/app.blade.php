@@ -39,6 +39,8 @@
         str_contains($routeName, '.analytics.') => 'analytics',
         str_contains($routeName, '.categories.') => 'categories',
         str_contains($routeName, '.materials.') => 'materials',
+        str_contains($routeName, '.expenses.') => 'expenses',
+        str_contains($routeName, '.company.') => 'settings',
         str_contains($routeName, '.districts.') => 'districts',
         str_contains($routeName, '.positions.') => 'positions',
         default => '',
@@ -77,6 +79,7 @@
                 ['label' => 'Districts & Towns', 'icon' => 'map', 'href' => route('admin.districts.index'), 'active' => request()->routeIs('admin.districts.*')],
                 ['label' => 'Equipment & Assets', 'icon' => 'cctv', 'href' => route('admin.assets.index'), 'active' => request()->routeIs('admin.assets.*')],
                 ['label' => 'Materials', 'icon' => 'package', 'href' => route('admin.materials.index'), 'active' => request()->routeIs('admin.materials.*')],
+                ['label' => 'Expenses', 'icon' => 'receipt', 'href' => route('admin.expenses.index'), 'active' => request()->routeIs('admin.expenses.*')],
             ],
         ],
         [
@@ -85,7 +88,7 @@
                 ['label' => 'Maintenance Reports', 'icon' => 'clipboard-check', 'href' => route('admin.reports.index'), 'active' => request()->routeIs('admin.reports.*')],
                 ['label' => 'Analytics', 'icon' => 'bar-chart-3', 'href' => route('admin.analytics.index'), 'active' => request()->routeIs('admin.analytics.*')],
                 ['label' => 'Notifications', 'icon' => 'bell', 'href' => route('admin.notifications.index'), 'active' => request()->routeIs('admin.notifications.*'), 'is_notifications' => true, 'badge' => $unreadNotificationCount],
-                ['label' => 'Settings', 'icon' => 'settings', 'href' => route('admin.module', 'settings'), 'active' => request()->routeIs('admin.module') && request()->route('module') === 'settings'],
+                ['label' => 'Settings', 'icon' => 'settings', 'href' => route('admin.company.edit'), 'active' => request()->routeIs('admin.company.*')],
             ],
         ],
     ];
@@ -303,6 +306,16 @@
                                 <x-ui.icon name="calendar-clock" class="w-4 h-4 shrink-0" />
                                 <span x-show="!sidebarCollapsed">Appointments</span>
                             </a>
+                            @if ($user->technicianProfile?->isApproved())
+                                <a href="{{ route('technician.customers.index') }}" @class([
+                                    'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
+                                    'bg-brand-600 text-white shadow-xs' => request()->routeIs('technician.customers.*'),
+                                    'text-slate-300 hover:bg-navy-900 hover:text-white' => ! request()->routeIs('technician.customers.*'),
+                                ])>
+                                    <x-ui.icon name="users" class="w-4 h-4 shrink-0" />
+                                    <span x-show="!sidebarCollapsed">Customers</span>
+                                </a>
+                            @endif
                             <a href="{{ route('technician.notifications.index') }}" @class([
                                 'flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
                                 'bg-brand-600 text-white shadow-xs' => request()->routeIs('technician.notifications.*'),

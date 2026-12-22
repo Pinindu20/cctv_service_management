@@ -31,7 +31,7 @@
                     />
 
                     <x-ui.select
-                        label="Equipment Type"
+                        label="Material Type"
                         name="asset_type"
                         :options="$assetTypes"
                         :selected="old('asset_type', $asset->asset_type)"

@@ -180,6 +180,7 @@ class ComplaintController extends Controller
             'serviceVisits.technician.user',
             'serviceVisits.report.attachments',
             'serviceVisits.report.materials',
+            'serviceVisits.report.expenses',
             'statusHistories.changedBy',
             'comments.author',
             'feedback',

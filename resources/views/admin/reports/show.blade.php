@@ -5,10 +5,55 @@
         $complaint = $visit?->complaint;
         $beforePhotos = $report->attachments->where('photo_category', 'before');
         $afterPhotos = $report->attachments->where('photo_category', 'after');
+        $qtnNum = $report->resolvedQuotationNumber();
+        $invNum = $report->resolvedInvoiceNumber();
     @endphp
 
     <x-slot:headerActions>
         <x-ui.button :href="route('admin.reports.index')" variant="outline" size="sm" icon="arrow-left">Back to Reports</x-ui.button>
+        <x-ui.button
+            type="button"
+            variant="secondary"
+            size="sm"
+            icon="pencil"
+            x-on:click="$dispatch('open-edit-billing-modal', { reopen_preview_type: '' })"
+        >
+            Edit Items
+        </x-ui.button>
+        @if ($report->hasQuotation())
+            <x-ui.button
+                type="button"
+                variant="outline"
+                size="sm"
+                icon="file-spreadsheet"
+                x-on:click="$dispatch('open-billing-pdf', { type: 'quotation', label: 'Quotation', number: '{{ $qtnNum }}', preview_url: '{{ route('admin.reports.billing-document.preview', ['report' => $report, 'type' => 'quotation']) }}', download_url: '{{ route('admin.reports.billing-document.download', ['report' => $report, 'type' => 'quotation']) }}', can_edit: true, can_create_invoice: {{ $report->hasInvoice() ? 'false' : 'true' }}, create_invoice_url: '{{ route('admin.reports.billing-document.generate', $report) }}' })"
+            >
+                Quotation ({{ $qtnNum }})
+            </x-ui.button>
+        @else
+            <form method="POST" action="{{ route('admin.reports.billing-document.generate', $report) }}" class="inline">
+                @csrf
+                <input type="hidden" name="type" value="quotation">
+                <x-ui.button type="submit" variant="outline" size="sm" icon="file-spreadsheet">Create Quotation</x-ui.button>
+            </form>
+        @endif
+        @if ($report->hasInvoice())
+            <x-ui.button
+                type="button"
+                variant="outline"
+                size="sm"
+                icon="receipt"
+                x-on:click="$dispatch('open-billing-pdf', { type: 'invoice', label: 'Invoice', number: '{{ $invNum }}', preview_url: '{{ route('admin.reports.billing-document.preview', ['report' => $report, 'type' => 'invoice']) }}', download_url: '{{ route('admin.reports.billing-document.download', ['report' => $report, 'type' => 'invoice']) }}', can_edit: true, can_create_invoice: false, create_invoice_url: '' })"
+            >
+                Invoice ({{ $invNum }})
+            </x-ui.button>
+        @else
+            <form method="POST" action="{{ route('admin.reports.billing-document.generate', $report) }}" class="inline">
+                @csrf
+                <input type="hidden" name="type" value="invoice">
+                <x-ui.button type="submit" variant="secondary" size="sm" icon="receipt">Create Invoice</x-ui.button>
+            </form>
+        @endif
         <x-ui.button :href="route('admin.reports.pdf', $report)" variant="primary" size="sm" icon="file-down">Download PDF Report</x-ui.button>
     </x-slot:headerActions>
 
@@ -22,7 +67,11 @@
                 </div>
                 <div>
                     <p class="text-slate-400 uppercase font-semibold">Customer &amp; Worksite</p>
-                    <p class="font-semibold text-navy-900 mt-0.5">{{ $complaint?->customer?->user?->name }}</p>
+                    @if ($complaint?->customer)
+                        <a href="{{ route('admin.customers.outstanding', $complaint->customer) }}" class="font-semibold text-navy-900 hover:text-brand-600 hover:underline mt-0.5 inline-block">{{ $complaint->customer->user?->name }}</a>
+                    @else
+                        <p class="font-semibold text-navy-900 mt-0.5">—</p>
+                    @endif
                     <p class="text-slate-600">{{ $visit?->worksite?->site_name }} ({{ $visit?->worksite?->district?->name }})</p>
                 </div>
                 <div>
@@ -77,12 +126,14 @@
             </x-ui.card>
         </div>
 
-        <x-ui.table title="Used Materials" subtitle="{{ $report->materials->count() }} item(s)">
+        <x-ui.table title="Used Materials" subtitle="{{ $report->materials->count() }} item(s) · Subtotal: {{ number_format($report->materialsTotal(), 2) }}">
             <x-slot:head>
                 <tr>
                     <th class="px-5 py-3">Material Name</th>
                     <th class="px-5 py-3">Part Code</th>
                     <th class="px-5 py-3">Quantity</th>
+                    <th class="px-5 py-3 text-right">Unit Cost</th>
+                    <th class="px-5 py-3 text-right">Line Total</th>
                     <th class="px-5 py-3">Notes</th>
                 </tr>
             </x-slot:head>
@@ -91,13 +142,45 @@
                     <td class="px-5 py-3 text-sm font-medium text-navy-900">{{ $material->material_name }}</td>
                     <td class="px-5 py-3 text-xs font-mono text-slate-600">{{ $material->part_code ?: '—' }}</td>
                     <td class="px-5 py-3 text-xs">{{ number_format((float) $material->quantity, 2) }} {{ $material->unit }}</td>
+                    <td class="px-5 py-3 text-xs text-right">{{ number_format((float) ($material->unit_cost ?? 0), 2) }}</td>
+                    <td class="px-5 py-3 text-xs text-right font-semibold text-navy-900">{{ number_format((float) $material->quantity * (float) ($material->unit_cost ?? 0), 2) }}</td>
                     <td class="px-5 py-3 text-xs text-slate-600">{{ $material->notes ?: '—' }}</td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="4" class="px-5 py-6 text-center text-xs text-slate-500">No materials recorded on this report.</td>
+                    <td colspan="6" class="px-5 py-6 text-center text-xs text-slate-500">No materials recorded on this report.</td>
+                </tr>
+            @endforelse
+        </x-ui.table>
+
+        <x-ui.table title="Other Expenses" subtitle="{{ $report->expenses->count() }} item(s) · Subtotal: {{ number_format($report->expensesTotal(), 2) }} · Grand Total: {{ number_format($report->grandTotal(), 2) }}">
+            <x-slot:head>
+                <tr>
+                    <th class="px-5 py-3">Expense Name</th>
+                    <th class="px-5 py-3">Notes</th>
+                    <th class="px-5 py-3 text-right">Price</th>
+                </tr>
+            </x-slot:head>
+            @forelse ($report->expenses as $expense)
+                <tr>
+                    <td class="px-5 py-3 text-sm font-medium text-navy-900">{{ $expense->expense_name }}</td>
+                    <td class="px-5 py-3 text-xs text-slate-600">{{ $expense->notes ?: '—' }}</td>
+                    <td class="px-5 py-3 text-xs text-right font-semibold text-navy-900">{{ number_format((float) $expense->price, 2) }}</td>
+                </tr>
+            @empty
+                <tr>
+                    <td colspan="3" class="px-5 py-6 text-center text-xs text-slate-500">No additional expenses recorded on this report.</td>
                 </tr>
             @endforelse
         </x-ui.table>
     </div>
+
+    <x-ui.billing-pdf-modal :initial="session('open_billing_preview')" />
+    <x-ui.edit-billing-items-modal
+        :action-url="route('admin.reports.billing-items.update', $report)"
+        :materials="$report->materials"
+        :expenses="$report->expenses"
+        :catalog-materials="$catalogMaterials"
+        :catalog-expenses="$catalogExpenses"
+    />
 </x-layouts.app>

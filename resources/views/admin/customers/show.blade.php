@@ -1,10 +1,16 @@
 <x-layouts.app title="{{ $customer->user->name }} ({{ $customer->customer_code }})" subtitle="Customer 360° profile, worksites, complaint history, and maintenance history">
+    @php $routePrefix = $routePrefix ?? 'admin'; @endphp
     <x-slot:headerActions>
         <div class="flex items-center gap-2">
-            <x-ui.button :href="route('admin.worksites.create', ['customer_id' => $customer->id])" variant="primary" size="sm" icon="map-pin">
-                Add Worksite
+            <x-ui.button :href="route($routePrefix.'.customers.outstanding', $customer)" variant="secondary" size="sm" icon="receipt">
+                Outstanding
             </x-ui.button>
-            <x-ui.button :href="route('admin.customers.edit', $customer)" variant="outline" size="sm" icon="pencil">
+            @if ($routePrefix === 'admin')
+                <x-ui.button :href="route('admin.worksites.create', ['customer_id' => $customer->id])" variant="primary" size="sm" icon="map-pin">
+                    Add Worksite
+                </x-ui.button>
+            @endif
+            <x-ui.button :href="route($routePrefix.'.customers.edit', $customer)" variant="outline" size="sm" icon="pencil">
                 Edit Customer
             </x-ui.button>
         </div>
@@ -29,13 +35,13 @@
                         {{ $customer->user->is_active ? 'Active' : 'Deactivated' }}
                     </x-ui.badge>
                     @if ($customer->user->is_active)
-                        <form method="POST" action="{{ route('admin.customers.deactivate', $customer) }}">
+                        <form method="POST" action="{{ route($routePrefix.'.customers.deactivate', $customer) }}">
                             @csrf
                             @method('PATCH')
                             <x-ui.button type="submit" size="xs" variant="danger" icon="user-x">Deactivate</x-ui.button>
                         </form>
                     @else
-                        <form method="POST" action="{{ route('admin.customers.activate', $customer) }}">
+                        <form method="POST" action="{{ route($routePrefix.'.customers.activate', $customer) }}">
                             @csrf
                             @method('PATCH')
                             <x-ui.button type="submit" size="xs" variant="secondary" icon="user-check">Activate</x-ui.button>
@@ -71,8 +77,10 @@
         {{-- Worksites --}}
         <x-ui.card title="Customer Worksites" subtitle="Physical locations and site contacts">
             @if ($customer->worksites->isEmpty())
-                <x-ui.empty-state icon="map-pin" title="No Worksites" description="Add a worksite with interactive map coordinates for this customer.">
-                    <x-ui.button :href="route('admin.worksites.create', ['customer_id' => $customer->id])" size="sm" variant="primary" icon="plus">Add Worksite</x-ui.button>
+                <x-ui.empty-state icon="map-pin" title="No Worksites" description="No worksites have been added for this customer yet.">
+                    @if ($routePrefix === 'admin')
+                        <x-ui.button :href="route('admin.worksites.create', ['customer_id' => $customer->id])" size="sm" variant="primary" icon="plus">Add Worksite</x-ui.button>
+                    @endif
                 </x-ui.empty-state>
             @else
                 <x-ui.table>
@@ -82,13 +90,19 @@
                             <th class="px-5 py-3">District / Town</th>
                             <th class="px-5 py-3">Address &amp; Phone</th>
                             <th class="px-5 py-3">Contacts</th>
-                            <th class="px-5 py-3 text-right">Actions</th>
+                            @if ($routePrefix === 'admin')
+                                <th class="px-5 py-3 text-right">Actions</th>
+                            @endif
                         </tr>
                     </x-slot:head>
                     @foreach ($customer->worksites as $site)
                         <tr class="hover:bg-slate-50/80">
                             <td class="px-5 py-3.5">
-                                <a href="{{ route('admin.worksites.show', $site) }}" class="font-semibold text-navy-900 hover:text-brand-600">{{ $site->site_name }}</a>
+                                @if ($routePrefix === 'admin')
+                                    <a href="{{ route('admin.worksites.show', $site) }}" class="font-semibold text-navy-900 hover:text-brand-600">{{ $site->site_name }}</a>
+                                @else
+                                    <span class="font-semibold text-navy-900">{{ $site->site_name }}</span>
+                                @endif
                                 <p class="font-mono text-xs text-slate-500">{{ $site->site_code }}</p>
                             </td>
                             <td class="px-5 py-3.5 text-sm">{{ $site->district?->name }} / {{ $site->town?->name }}</td>
@@ -97,9 +111,11 @@
                                 {{ $site->contact_number ?: 'No direct phone' }}
                             </td>
                             <td class="px-5 py-3.5 text-sm">{{ $site->contacts->count() }}</td>
-                            <td class="px-5 py-3.5 text-right">
-                                <x-ui.button :href="route('admin.worksites.show', $site)" size="xs" variant="outline" icon="eye">Manage</x-ui.button>
-                            </td>
+                            @if ($routePrefix === 'admin')
+                                <td class="px-5 py-3.5 text-right">
+                                    <x-ui.button :href="route('admin.worksites.show', $site)" size="xs" variant="outline" icon="eye">Manage</x-ui.button>
+                                </td>
+                            @endif
                         </tr>
                     @endforeach
                 </x-ui.table>

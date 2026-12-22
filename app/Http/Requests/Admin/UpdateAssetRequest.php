@@ -25,7 +25,7 @@ class UpdateAssetRequest extends FormRequest
                 'max:50',
                 Rule::unique('customer_assets', 'asset_tag')->ignore($assetId),
             ],
-            'asset_type' => ['required', 'string', 'max:80'],
+            'asset_type' => ['required', 'string', 'max:150'],
             'brand' => ['nullable', 'string', 'max:80'],
             'model' => ['nullable', 'string', 'max:120'],
             'serial_number' => ['nullable', 'string', 'max:120'],

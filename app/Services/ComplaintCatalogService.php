@@ -9,16 +9,24 @@ use Illuminate\Support\Str;
 
 class ComplaintCatalogService
 {
+    public function nextCategorySortOrder(): int
+    {
+        return ((int) (ComplaintCategory::query()->max('sort_order') ?? 0)) + 1;
+    }
+
     public function createCategory(array $data): ComplaintCategory
     {
         $slug = $this->uniqueCategorySlug($data['name']);
+        $sortOrder = isset($data['sort_order']) && $data['sort_order'] !== ''
+            ? (int) $data['sort_order']
+            : $this->nextCategorySortOrder();
 
         return ComplaintCategory::query()->create([
             'name' => trim($data['name']),
             'slug' => $slug,
             'description' => $data['description'] ?? null,
             'is_active' => (bool) ($data['is_active'] ?? true),
-            'sort_order' => (int) ($data['sort_order'] ?? 0),
+            'sort_order' => $sortOrder,
         ]);
     }
 
@@ -66,8 +74,12 @@ class ComplaintCatalogService
             'category_id' => $category->id,
             'name' => trim($data['name']),
             'slug' => $slug,
-            'estimated_duration_minutes' => (int) ($data['estimated_duration_minutes'] ?? 60),
-            'default_sla_hours' => (int) ($data['default_sla_hours'] ?? 24),
+            'estimated_duration_minutes' => isset($data['estimated_duration_minutes']) && $data['estimated_duration_minutes'] !== ''
+                ? (int) $data['estimated_duration_minutes']
+                : null,
+            'default_sla_hours' => isset($data['default_sla_hours']) && $data['default_sla_hours'] !== ''
+                ? (int) $data['default_sla_hours']
+                : null,
             'is_active' => (bool) ($data['is_active'] ?? true),
         ]);
     }
@@ -82,8 +94,12 @@ class ComplaintCatalogService
             'slug' => $serviceType->name !== trim($data['name']) || (int) $serviceType->category_id !== $category->id
                 ? $this->uniqueServiceTypeSlug($category->slug.'-'.$data['name'], $serviceType->id)
                 : $serviceType->slug,
-            'estimated_duration_minutes' => (int) ($data['estimated_duration_minutes'] ?? $serviceType->estimated_duration_minutes),
-            'default_sla_hours' => (int) ($data['default_sla_hours'] ?? $serviceType->default_sla_hours),
+            'estimated_duration_minutes' => array_key_exists('estimated_duration_minutes', $data)
+                ? (($data['estimated_duration_minutes'] !== null && $data['estimated_duration_minutes'] !== '') ? (int) $data['estimated_duration_minutes'] : null)
+                : $serviceType->estimated_duration_minutes,
+            'default_sla_hours' => array_key_exists('default_sla_hours', $data)
+                ? (($data['default_sla_hours'] !== null && $data['default_sla_hours'] !== '') ? (int) $data['default_sla_hours'] : null)
+                : $serviceType->default_sla_hours,
             'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : $serviceType->is_active,
         ]);
 

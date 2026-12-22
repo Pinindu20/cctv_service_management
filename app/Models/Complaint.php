@@ -103,6 +103,11 @@ class Complaint extends Model
         return $this->hasMany(ServiceVisit::class);
     }
 
+    public function complaintMaterials(): HasMany
+    {
+        return $this->hasMany(ComplaintMaterial::class)->orderBy('id');
+    }
+
     public function appointmentProposals(): HasMany
     {
         return $this->hasMany(ComplaintAppointmentProposal::class)->orderBy('attempt_number');

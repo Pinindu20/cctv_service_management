@@ -37,6 +37,25 @@ class AppointmentSummaryResource extends JsonResource
                 'resolution_outcome' => $this->report->resolution_outcome,
                 'work_performed' => $this->report->work_performed,
                 'pdf_download_url' => route('api.v1.reports.pdf', $this->report->id),
+                'billing_document_type' => $this->report->resolvedDocumentType(),
+                'billing_document_number' => $this->report->resolvedDocumentType() ? $this->report->documentNumberFor($this->report->resolvedDocumentType()) : null,
+                'billing_document_label' => $this->report->billingDocumentLabel(),
+                'billing_document_generated_at' => $this->report->resolvedDocumentType()
+                    ? $this->report->documentGeneratedAtFor($this->report->resolvedDocumentType())?->copy()->timezone($tz)->toIso8601String()
+                    : null,
+                'billing_document_pdf_url' => $this->report->hasBillingDocument()
+                    ? route('api.v1.reports.billing-document.pdf', ['report' => $this->report->id, 'type' => $this->report->resolvedDocumentType()])
+                    : null,
+                'has_quotation' => $this->report->hasQuotation(),
+                'quotation_number' => $this->report->resolvedQuotationNumber(),
+                'quotation_pdf_url' => $this->report->hasQuotation()
+                    ? route('api.v1.reports.billing-document.pdf', ['report' => $this->report->id, 'type' => 'quotation'])
+                    : null,
+                'has_invoice' => $this->report->hasInvoice(),
+                'invoice_number' => $this->report->resolvedInvoiceNumber(),
+                'invoice_pdf_url' => $this->report->hasInvoice()
+                    ? route('api.v1.reports.billing-document.pdf', ['report' => $this->report->id, 'type' => 'invoice'])
+                    : null,
             ] : null),
         ];
     }

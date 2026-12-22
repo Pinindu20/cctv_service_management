@@ -115,7 +115,7 @@ class MaterialService
 
     public function delete(Material $material): void
     {
-        if ($material->serviceReportMaterials()->exists()) {
+        if ($material->serviceReportMaterials()->exists() || $material->complaintMaterials()->exists()) {
             throw new DomainException(
                 'This material has already been used in service visit logs and cannot be deleted. Deactivate it instead.',
                 'MATERIAL_IN_USE',

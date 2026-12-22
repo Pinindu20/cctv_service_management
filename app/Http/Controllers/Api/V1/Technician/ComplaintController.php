@@ -130,6 +130,7 @@ class ComplaintController extends Controller
             'appointmentProposals.technician.user',
             'appointmentProposals.proposedBy',
             'serviceVisits.technician.user',
+            'serviceVisits.report.expenses',
             'statusHistories.changedBy',
             'comments.author',
         ];

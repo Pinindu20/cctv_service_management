@@ -59,6 +59,36 @@ class ServiceReportResource extends JsonResource
             'signed_at' => $this->signed_at?->copy()->timezone($tz)->toIso8601String(),
             'submitted_at' => $this->submitted_at?->copy()->timezone($tz)->toIso8601String(),
             'pdf_download_url' => route('api.v1.reports.pdf', $this->id),
+            'billing_document_type' => $this->resolvedDocumentType(),
+            'billing_document_number' => $this->resolvedDocumentType() ? $this->documentNumberFor($this->resolvedDocumentType()) : null,
+            'billing_document_label' => $this->billingDocumentLabel(),
+            'billing_document_generated_at' => $this->resolvedDocumentType()
+                ? $this->documentGeneratedAtFor($this->resolvedDocumentType())?->copy()->timezone($tz)->toIso8601String()
+                : null,
+            'billing_document_pdf_url' => $this->hasBillingDocument()
+                ? route('api.v1.reports.billing-document.pdf', ['report' => $this->id, 'type' => $this->resolvedDocumentType()])
+                : null,
+            'has_quotation' => $this->hasQuotation(),
+            'quotation_number' => $this->resolvedQuotationNumber(),
+            'quotation_generated_at' => $this->hasQuotation()
+                ? $this->documentGeneratedAtFor('quotation')?->copy()->timezone($tz)->toIso8601String()
+                : null,
+            'quotation_pdf_url' => $this->hasQuotation()
+                ? route('api.v1.reports.billing-document.pdf', ['report' => $this->id, 'type' => 'quotation'])
+                : null,
+            'has_invoice' => $this->hasInvoice(),
+            'invoice_number' => $this->resolvedInvoiceNumber(),
+            'invoice_generated_at' => $this->hasInvoice()
+                ? $this->documentGeneratedAtFor('invoice')?->copy()->timezone($tz)->toIso8601String()
+                : null,
+            'invoice_pdf_url' => $this->hasInvoice()
+                ? route('api.v1.reports.billing-document.pdf', ['report' => $this->id, 'type' => 'invoice'])
+                : null,
+            'materials_total' => $this->whenLoaded('materials', fn () => $this->materialsTotal()),
+            'expenses_total' => $this->whenLoaded('expenses', fn () => $this->expensesTotal()),
+            'grand_total' => ($this->relationLoaded('materials') && $this->relationLoaded('expenses'))
+                ? $this->grandTotal()
+                : null,
             'before_images' => $this->whenLoaded('attachments', fn () => $this->attachments
                 ->where('photo_category', 'before')
                 ->values()
@@ -79,12 +109,20 @@ class ServiceReportResource extends JsonResource
                 ])),
             'used_materials' => $this->whenLoaded('materials', fn () => $this->materials->map(fn ($m) => [
                 'id' => $m->id,
+                'material_id' => $m->material_id,
                 'material_name' => $m->material_name,
                 'part_code' => $m->part_code,
                 'quantity' => (float) $m->quantity,
                 'unit' => $m->unit,
                 'unit_cost' => $m->unit_cost !== null ? (float) $m->unit_cost : null,
                 'notes' => $m->notes,
+            ])),
+            'expenses' => $this->whenLoaded('expenses', fn () => $this->expenses->map(fn ($e) => [
+                'id' => $e->id,
+                'expense_id' => $e->expense_id,
+                'expense_name' => $e->expense_name,
+                'price' => (float) $e->price,
+                'notes' => $e->notes,
             ])),
         ];
     }

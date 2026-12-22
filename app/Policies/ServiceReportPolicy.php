@@ -31,4 +31,30 @@ class ServiceReportPolicy
     {
         return $this->view($user, $report);
     }
+
+    public function downloadBillingDocument(User $user, ServiceReport $report): bool
+    {
+        if ($this->view($user, $report)) {
+            return true;
+        }
+
+        return $report->hasBillingDocument()
+            && $user->isTechnician()
+            && $user->is_active
+            && $user->technicianProfile !== null
+            && $user->technicianProfile->isApproved();
+    }
+
+    public function manageBilling(User $user, ServiceReport $report): bool
+    {
+        if ($user->isAdmin() && $user->is_active) {
+            return true;
+        }
+
+        return $user->isTechnician()
+            && $user->is_active
+            && $user->technicianProfile !== null
+            && $user->technicianProfile->isApproved()
+            && (int) $report->technician_id === (int) $user->technicianProfile->id;
+    }
 }

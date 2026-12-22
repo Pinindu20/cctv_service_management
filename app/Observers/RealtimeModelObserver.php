@@ -2,6 +2,7 @@
 
 namespace App\Observers;
 
+use App\Models\CompanyDetail;
 use App\Models\Complaint;
 use App\Models\ComplaintAppointmentProposal;
 use App\Models\ComplaintAssignment;
@@ -13,11 +14,15 @@ use App\Models\ComplaintServiceType;
 use App\Models\Customer;
 use App\Models\CustomerAsset;
 use App\Models\CustomerContact;
+use App\Models\CustomerInvoice;
+use App\Models\CustomerInvoicePayment;
 use App\Models\CustomerWorksite;
 use App\Models\District;
+use App\Models\Expense;
 use App\Models\Material;
 use App\Models\ServiceReport;
 use App\Models\ServiceReportAttachment;
+use App\Models\ServiceReportExpense;
 use App\Models\ServiceReportMaterial;
 use App\Models\ServiceVisit;
 use App\Models\Technician;
@@ -214,7 +219,7 @@ class RealtimeModelObserver
             ];
         }
 
-        if ($model instanceof ServiceReportAttachment || $model instanceof ServiceReportMaterial) {
+        if ($model instanceof ServiceReportAttachment || $model instanceof ServiceReportMaterial || $model instanceof ServiceReportExpense) {
             $visit = $model->serviceVisit ?? $model->serviceReport?->serviceVisit;
             $complaint = $visit?->complaint;
             $channels = ['admin.updates'];
@@ -262,8 +267,23 @@ class RealtimeModelObserver
             ];
         }
 
+        if ($model instanceof CustomerInvoice || $model instanceof CustomerInvoicePayment) {
+            $channels = ['admin.updates', 'technicians.updates'];
+            $this->pushUserChannel($channels, $this->customerUserId($model->customer_id));
+
+            return [
+                'domain' => 'customer_invoice',
+                'scopes' => ['customers', 'reports', 'dashboard'],
+                'entities' => [
+                    'customer_id' => $model->customer_id,
+                    'invoice_id' => $model instanceof CustomerInvoice ? $model->id : $model->customer_invoice_id,
+                ],
+                'channels' => $channels,
+            ];
+        }
+
         if ($model instanceof Customer) {
-            $channels = ['admin.updates'];
+            $channels = ['admin.updates', 'technicians.updates'];
             $this->pushUserChannel($channels, $model->user_id);
 
             return [
@@ -378,6 +398,32 @@ class RealtimeModelObserver
                 'scopes' => ['materials', 'visits', 'dashboard'],
                 'entities' => ['material_id' => $model->id],
                 'channels' => ['admin.updates', 'technicians.updates'],
+            ];
+        }
+
+        if ($model instanceof Expense) {
+            if (app()->runningInConsole()) {
+                return null;
+            }
+
+            return [
+                'domain' => 'expense',
+                'scopes' => ['expenses', 'visits', 'dashboard'],
+                'entities' => ['expense_id' => $model->id],
+                'channels' => ['admin.updates', 'technicians.updates'],
+            ];
+        }
+
+        if ($model instanceof CompanyDetail) {
+            if (app()->runningInConsole()) {
+                return null;
+            }
+
+            return [
+                'domain' => 'company_detail',
+                'scopes' => ['settings', 'dashboard'],
+                'entities' => ['company_id' => $model->id],
+                'channels' => ['admin.updates'],
             ];
         }
 

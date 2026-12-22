@@ -7,7 +7,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Str;
 
 class CustomerAsset extends Model
 {
@@ -69,6 +68,6 @@ class CustomerAsset extends Model
 
     public function assetTypeLabel(): string
     {
-        return self::ASSET_TYPES[$this->asset_type] ?? Str::headline((string) $this->asset_type);
+        return self::ASSET_TYPES[$this->asset_type] ?? (string) $this->asset_type;
     }
 }

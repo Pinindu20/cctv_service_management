@@ -28,7 +28,7 @@ class StoreMaterialRequest extends FormRequest
             ],
             'part_code' => ['nullable', 'string', 'max:60'],
             'default_unit' => ['required', 'string', 'max:30'],
-            'default_unit_cost' => ['nullable', 'numeric', 'min:0', 'max:9999999.99'],
+            'default_unit_cost' => ['required', 'numeric', 'min:0', 'max:9999999.99'],
             'description' => ['nullable', 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
         ];

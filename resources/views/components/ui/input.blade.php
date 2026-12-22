@@ -36,6 +36,7 @@
             type="{{ $type }}"
             @if ($isPassword) x-bind:type="showPassword ? 'text' : 'password'" @endif
             @if ($name) name="{{ $name }}" @endif
+            @if ($required) required @endif
             {{ $attributes->class([
                 'block w-full rounded-lg border bg-white py-2 text-sm text-slate-900 placeholder:text-slate-400 shadow-2xs transition-colors focus:outline-none focus:ring-2',
                 'pl-9' => (bool) $icon,

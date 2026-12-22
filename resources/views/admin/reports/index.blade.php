@@ -59,7 +59,14 @@
                         </td>
                         <td class="px-5 py-3.5 text-xs">
                             <p class="font-mono font-semibold text-navy-900">{{ $report->serviceVisit?->complaint?->complaint_number }}</p>
-                            <p class="text-slate-600">{{ $report->serviceVisit?->complaint?->customer?->user?->name }} &middot; {{ $report->serviceVisit?->worksite?->site_name }}</p>
+                            <p class="text-slate-600">
+                                @if ($report->serviceVisit?->complaint?->customer)
+                                    <a href="{{ route('admin.customers.outstanding', $report->serviceVisit->complaint->customer) }}" class="hover:text-brand-600 hover:underline font-medium text-navy-900">{{ $report->serviceVisit->complaint->customer->user?->name }}</a>
+                                @else
+                                    —
+                                @endif
+                                &middot; {{ $report->serviceVisit?->worksite?->site_name }}
+                            </p>
                         </td>
                         <td class="px-5 py-3.5 text-xs font-medium text-navy-900">{{ $report->technician_name_snapshot }}</td>
                         <td class="px-5 py-3.5">

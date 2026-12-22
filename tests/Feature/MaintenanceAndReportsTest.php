@@ -97,6 +97,7 @@ class MaintenanceAndReportsTest extends TestCase
             'part_code' => 'RJ45-CAT6-10',
             'quantity' => 4,
             'unit' => 'pcs',
+            'unit_cost' => 120.00,
             'notes' => 'Re-terminated gate camera drop',
         ])->assertRedirect();
 

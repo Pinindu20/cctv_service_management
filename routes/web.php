@@ -4,11 +4,14 @@ use App\Http\Controllers\Api\V1\LookupController;
 use App\Http\Controllers\Web\Admin\AnalyticsController as AdminAnalyticsController;
 use App\Http\Controllers\Web\Admin\AppointmentController as AdminAppointmentController;
 use App\Http\Controllers\Web\Admin\AssetController as AdminAssetController;
+use App\Http\Controllers\Web\Admin\CompanyDetailController as AdminCompanyDetailController;
 use App\Http\Controllers\Web\Admin\ComplaintCatalogController as AdminComplaintCatalogController;
 use App\Http\Controllers\Web\Admin\ComplaintController as AdminComplaintController;
 use App\Http\Controllers\Web\Admin\CustomerController as AdminCustomerController;
+use App\Http\Controllers\Web\Admin\CustomerOutstandingController as AdminCustomerOutstandingController;
 use App\Http\Controllers\Web\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Web\Admin\DistrictController as AdminDistrictController;
+use App\Http\Controllers\Web\Admin\ExpenseController as AdminExpenseController;
 use App\Http\Controllers\Web\Admin\LiveTrackingController as AdminLiveTrackingController;
 use App\Http\Controllers\Web\Admin\MaterialController as AdminMaterialController;
 use App\Http\Controllers\Web\Admin\ModulePlaceholderController;
@@ -34,6 +37,8 @@ use App\Http\Controllers\Web\ProfileController;
 use App\Http\Controllers\Web\Technician\AppointmentController as TechnicianAppointmentController;
 use App\Http\Controllers\Web\Technician\AvailabilityController as TechnicianAvailabilityController;
 use App\Http\Controllers\Web\Technician\ComplaintController as TechnicianComplaintController;
+use App\Http\Controllers\Web\Technician\CustomerController as TechnicianCustomerController;
+use App\Http\Controllers\Web\Technician\CustomerOutstandingController as TechnicianCustomerOutstandingController;
 use App\Http\Controllers\Web\Technician\DashboardController as TechnicianDashboardController;
 use App\Http\Controllers\Web\Technician\NotificationController as TechnicianNotificationController;
 use App\Http\Controllers\Web\Technician\VisitExecutionController as TechnicianVisitExecutionController;
@@ -107,6 +112,8 @@ Route::prefix('admin')
 
         // Customer Management
         Route::resource('customers', AdminCustomerController::class)->except(['destroy']);
+        Route::get('/customers/{customer}/outstanding', [AdminCustomerOutstandingController::class, 'show'])->name('customers.outstanding');
+        Route::post('/customers/{customer}/invoices/{invoice}/payments', [AdminCustomerOutstandingController::class, 'recordPayment'])->name('customers.invoices.pay');
         Route::patch('/customers/{customer}/activate', [AdminCustomerController::class, 'activate'])->name('customers.activate');
         Route::patch('/customers/{customer}/deactivate', [AdminCustomerController::class, 'deactivate'])->name('customers.deactivate');
 
@@ -164,6 +171,17 @@ Route::prefix('admin')
         Route::patch('/materials/{material}/toggle', [AdminMaterialController::class, 'toggleActive'])->name('materials.toggle');
         Route::delete('/materials/{material}', [AdminMaterialController::class, 'destroy'])->name('materials.destroy');
 
+        // Expenses Catalog
+        Route::get('/expenses', [AdminExpenseController::class, 'index'])->name('expenses.index');
+        Route::post('/expenses', [AdminExpenseController::class, 'store'])->name('expenses.store');
+        Route::put('/expenses/{expense}', [AdminExpenseController::class, 'update'])->name('expenses.update');
+        Route::patch('/expenses/{expense}/toggle', [AdminExpenseController::class, 'toggleActive'])->name('expenses.toggle');
+        Route::delete('/expenses/{expense}', [AdminExpenseController::class, 'destroy'])->name('expenses.destroy');
+
+        // Company Details & Settings
+        Route::get('/company-details', [AdminCompanyDetailController::class, 'edit'])->name('company.edit');
+        Route::put('/company-details', [AdminCompanyDetailController::class, 'update'])->name('company.update');
+
         // Complaint Management
         Route::get('/complaints', [AdminComplaintController::class, 'index'])->name('complaints.index');
         Route::get('/complaints/{complaint}', [AdminComplaintController::class, 'show'])->name('complaints.show');
@@ -187,6 +205,10 @@ Route::prefix('admin')
         Route::get('/reports', [AdminServiceReportController::class, 'index'])->name('reports.index');
         Route::get('/reports/{report}', [AdminServiceReportController::class, 'show'])->name('reports.show');
         Route::get('/reports/{report}/pdf', [AdminServiceReportController::class, 'downloadPdf'])->name('reports.pdf');
+        Route::post('/reports/{report}/billing-document', [AdminServiceReportController::class, 'generateBillingDocument'])->name('reports.billing-document.generate');
+        Route::put('/reports/{report}/billing-items', [AdminServiceReportController::class, 'updateBillingItems'])->name('reports.billing-items.update');
+        Route::get('/reports/{report}/billing-document/preview', [AdminServiceReportController::class, 'previewBillingDocument'])->name('reports.billing-document.preview');
+        Route::get('/reports/{report}/billing-document/download', [AdminServiceReportController::class, 'downloadBillingDocument'])->name('reports.billing-document.download');
         Route::get('/reports/{report}/photos/{attachment}', [AdminServiceReportController::class, 'viewPhoto'])->name('reports.photos.view');
 
         // Live Technician Location Tracking
@@ -232,6 +254,8 @@ Route::prefix('customer')
         Route::post('/complaints/{complaint}/confirm-completion', [CustomerComplaintController::class, 'confirmCompletion'])->name('complaints.confirm-completion');
         Route::post('/complaints/{complaint}/request-inspection', [CustomerComplaintController::class, 'requestInspection'])->name('complaints.request-inspection');
         Route::get('/complaints/{complaint}/reports/{report}/pdf', [CustomerComplaintController::class, 'downloadReportPdf'])->name('complaints.reports.pdf');
+        Route::get('/complaints/{complaint}/reports/{report}/billing-document/preview', [CustomerComplaintController::class, 'previewBillingDocument'])->name('complaints.reports.billing-document.preview');
+        Route::get('/complaints/{complaint}/reports/{report}/billing-document/download', [CustomerComplaintController::class, 'downloadBillingDocument'])->name('complaints.reports.billing-document.download');
         Route::get('/complaints/{complaint}/reports/{report}/photos/{attachment}', [CustomerComplaintController::class, 'viewReportPhoto'])->name('complaints.reports.photos.view');
         Route::get('/complaints/{complaint}/tracking-status', [CustomerComplaintController::class, 'trackingStatus'])->name('complaints.tracking');
         Route::post('/complaints/{complaint}/comments', [CustomerComplaintController::class, 'storeComment'])->name('complaints.comments.store');
@@ -296,7 +320,23 @@ Route::prefix('technician')
             Route::post('/visits/{visit}/materials', [TechnicianVisitExecutionController::class, 'addMaterial'])->name('visits.materials.store');
             Route::delete('/visits/{visit}/materials/{material}', [TechnicianVisitExecutionController::class, 'removeMaterial'])->name('visits.materials.destroy');
             Route::post('/materials', [TechnicianVisitExecutionController::class, 'storeCatalogMaterial'])->name('materials.store');
+            Route::post('/visits/{visit}/expenses', [TechnicianVisitExecutionController::class, 'addExpense'])->name('visits.expenses.store');
+            Route::delete('/visits/{visit}/expenses/{expense}', [TechnicianVisitExecutionController::class, 'removeExpense'])->name('visits.expenses.destroy');
+            Route::post('/expenses', [TechnicianVisitExecutionController::class, 'storeCatalogExpense'])->name('expenses.store');
             Route::post('/visits/{visit}/complete', [TechnicianVisitExecutionController::class, 'complete'])->name('visits.complete');
             Route::get('/visits/{visit}/report/pdf', [TechnicianVisitExecutionController::class, 'downloadReportPdf'])->name('visits.report.pdf');
+            Route::post('/visits/{visit}/billing-document', [TechnicianVisitExecutionController::class, 'generateBillingDocument'])->name('visits.billing-document.generate');
+            Route::put('/visits/{visit}/billing-items', [TechnicianVisitExecutionController::class, 'updateBillingItems'])->name('visits.billing-items.update');
+            Route::get('/visits/{visit}/billing-document/preview', [TechnicianVisitExecutionController::class, 'previewBillingDocument'])->name('visits.billing-document.preview');
+            Route::get('/visits/{visit}/billing-document/download', [TechnicianVisitExecutionController::class, 'downloadBillingDocument'])->name('visits.billing-document.download');
+
+            // Customer Management & Outstanding (full Admin Customers module access)
+            Route::resource('customers', TechnicianCustomerController::class)->except(['destroy']);
+            Route::get('/customers/{customer}/outstanding', [TechnicianCustomerOutstandingController::class, 'show'])->name('customers.outstanding');
+            Route::post('/customers/{customer}/invoices/{invoice}/payments', [TechnicianCustomerOutstandingController::class, 'recordPayment'])->name('customers.invoices.pay');
+            Route::get('/customers/{customer}/invoices/{invoice}/preview', [TechnicianCustomerOutstandingController::class, 'previewInvoice'])->name('customers.invoices.preview');
+            Route::get('/customers/{customer}/invoices/{invoice}/download', [TechnicianCustomerOutstandingController::class, 'downloadInvoice'])->name('customers.invoices.download');
+            Route::patch('/customers/{customer}/activate', [TechnicianCustomerController::class, 'activate'])->name('customers.activate');
+            Route::patch('/customers/{customer}/deactivate', [TechnicianCustomerController::class, 'deactivate'])->name('customers.deactivate');
         });
     });

@@ -14,6 +14,8 @@ class DatabaseSeeder extends Seeder
             TechnicianPositionSeeder::class,
             ComplaintLookupSeeder::class,
             MaterialSeeder::class,
+            ExpenseSeeder::class,
+            CompanyDetailSeeder::class,
             AdminUserSeeder::class,
         ]);
     }

@@ -29,11 +29,11 @@
                     />
 
                     <x-ui.select
-                        label="Equipment Type"
+                        label="Material Type"
                         name="asset_type"
                         :options="$assetTypes"
-                        :selected="old('asset_type', 'ip_camera')"
-                        placeholder="Select equipment type..."
+                        :selected="old('asset_type')"
+                        placeholder="Select material type..."
                         required
                     />
 

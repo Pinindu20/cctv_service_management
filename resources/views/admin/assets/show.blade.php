@@ -41,7 +41,7 @@
                         <p class="font-mono font-bold text-navy-900 mt-0.5">{{ $asset->asset_tag }}</p>
                     </div>
                     <div>
-                        <p class="text-xs text-slate-500">Equipment Type</p>
+                        <p class="text-xs text-slate-500">Material Type</p>
                         <p class="font-semibold text-navy-900 mt-0.5">{{ $asset->assetTypeLabel() }}</p>
                     </div>
                     <div>

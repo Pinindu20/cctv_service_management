@@ -32,7 +32,8 @@ class CustomerController extends Controller
 
         $customers = Customer::query()
             ->with(['user'])
-            ->withCount(['worksites', 'complaints'])
+            ->withCount(['worksites', 'complaints', 'invoices'])
+            ->withSum('invoices', 'remaining_amount')
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($sub) use ($search): void {
                     $sub->where('customer_code', 'like', "%{$search}%")

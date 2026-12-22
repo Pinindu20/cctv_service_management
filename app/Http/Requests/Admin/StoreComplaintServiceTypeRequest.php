@@ -27,8 +27,8 @@ class StoreComplaintServiceTypeRequest extends FormRequest
                     ->where(fn ($query) => $query->where('category_id', $this->input('category_id')))
                     ->ignore($serviceTypeId),
             ],
-            'estimated_duration_minutes' => ['required', 'integer', 'min:15', 'max:1440'],
-            'default_sla_hours' => ['required', 'integer', 'min:1', 'max:720'],
+            'estimated_duration_minutes' => ['nullable', 'integer', 'min:15', 'max:1440'],
+            'default_sla_hours' => ['nullable', 'integer', 'min:1', 'max:720'],
             'is_active' => ['nullable', 'boolean'],
         ];
     }

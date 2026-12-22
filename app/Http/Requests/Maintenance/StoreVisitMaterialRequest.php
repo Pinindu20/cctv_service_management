@@ -23,7 +23,7 @@ class StoreVisitMaterialRequest extends FormRequest
             'part_code' => ['nullable', 'string', 'max:60'],
             'quantity' => ['required', 'numeric', 'min:0.01', 'max:9999'],
             'unit' => ['required', 'string', 'max:30'],
-            'unit_cost' => ['nullable', 'numeric', 'min:0'],
+            'unit_cost' => ['required', 'numeric', 'min:0', 'max:9999999.99'],
             'notes' => ['nullable', 'string', 'max:255'],
         ];
     }

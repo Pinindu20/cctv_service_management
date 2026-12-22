@@ -3,11 +3,15 @@
 namespace App\Http\Controllers\Web\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Maintenance\UpdateBillingItemsRequest;
+use App\Models\Expense;
+use App\Models\Material;
 use App\Models\ServiceReport;
 use App\Models\ServiceReportAttachment;
 use App\Models\Technician;
 use App\Services\FieldMaintenanceService;
 use App\Services\ServiceReportPdfService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
@@ -37,6 +41,7 @@ class ServiceReportController extends Controller
                 'serviceVisit.complaint.customer.user',
                 'technician.user',
                 'materials',
+                'expenses',
                 'attachments',
             ])
             ->when($filters['search'] !== '', function ($query) use ($filters): void {
@@ -76,9 +81,20 @@ class ServiceReportController extends Controller
             'technician.position',
             'attachments',
             'materials',
+            'expenses',
         ]);
 
-        return view('admin.reports.show', compact('report'));
+        $catalogMaterials = Material::query()
+            ->active()
+            ->orderBy('name')
+            ->get(['id', 'name', 'part_code', 'default_unit', 'default_unit_cost']);
+
+        $catalogExpenses = Expense::query()
+            ->active()
+            ->orderBy('name')
+            ->get(['id', 'name', 'default_price']);
+
+        return view('admin.reports.show', compact('report', 'catalogMaterials', 'catalogExpenses'));
     }
 
     public function downloadPdf(ServiceReport $report): Response
@@ -86,6 +102,77 @@ class ServiceReportController extends Controller
         Gate::authorize('downloadPdf', $report);
 
         return $this->pdfService->downloadResponse($report);
+    }
+
+    public function generateBillingDocument(Request $request, ServiceReport $report): RedirectResponse
+    {
+        Gate::authorize('manageBilling', $report);
+
+        $validated = $request->validate([
+            'type' => ['required', 'string', 'in:quotation,invoice'],
+        ]);
+
+        $type = $validated['type'];
+        $updated = $this->maintenanceService->generateBillingDocument($report, $type, $request->user());
+        $label = $updated->billingDocumentLabel($type);
+        $number = $updated->documentNumberFor($type);
+
+        return back()
+            ->with('success', "{$label} {$number} is ready.")
+            ->with('open_billing_preview', [
+                'type' => $type,
+                'label' => $label,
+                'number' => $number,
+                'preview_url' => route('admin.reports.billing-document.preview', ['report' => $updated, 'type' => $type]),
+                'download_url' => route('admin.reports.billing-document.download', ['report' => $updated, 'type' => $type]),
+                'can_edit' => true,
+                'can_create_invoice' => $type === 'quotation' && ! $updated->hasInvoice(),
+                'create_invoice_url' => route('admin.reports.billing-document.generate', $updated),
+            ]);
+    }
+
+    public function updateBillingItems(UpdateBillingItemsRequest $request, ServiceReport $report): RedirectResponse
+    {
+        $validated = $request->validated();
+
+        $updated = $this->maintenanceService->syncBillingItems(
+            $report,
+            $validated['materials'],
+            $validated['expenses'],
+            $request->user()
+        );
+
+        $redirect = back()->with('success', 'Materials & expenses updated. Quotation and Invoice PDFs now reflect the latest amounts.');
+
+        $reopenType = $validated['reopen_preview_type'] ?? null;
+        if ($reopenType && $updated->resolvedDocumentType($reopenType) !== null) {
+            $redirect->with('open_billing_preview', [
+                'type' => $reopenType,
+                'label' => $updated->billingDocumentLabel($reopenType),
+                'number' => $updated->documentNumberFor($reopenType),
+                'preview_url' => route('admin.reports.billing-document.preview', ['report' => $updated, 'type' => $reopenType]),
+                'download_url' => route('admin.reports.billing-document.download', ['report' => $updated, 'type' => $reopenType]),
+                'can_edit' => true,
+                'can_create_invoice' => $reopenType === 'quotation' && ! $updated->hasInvoice(),
+                'create_invoice_url' => route('admin.reports.billing-document.generate', $updated),
+            ]);
+        }
+
+        return $redirect;
+    }
+
+    public function previewBillingDocument(Request $request, ServiceReport $report): Response
+    {
+        Gate::authorize('downloadPdf', $report);
+
+        return $this->pdfService->previewBillingDocumentResponse($report, $request->query('type'));
+    }
+
+    public function downloadBillingDocument(Request $request, ServiceReport $report): Response
+    {
+        Gate::authorize('downloadPdf', $report);
+
+        return $this->pdfService->downloadBillingDocumentResponse($report, $request->query('type'));
     }
 
     public function viewPhoto(ServiceReport $report, ServiceReportAttachment $attachment): StreamedResponse

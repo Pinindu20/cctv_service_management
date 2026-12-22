@@ -44,6 +44,11 @@ class SubmitServiceReportRequest extends FormRequest
             'materials.*.unit' => ['nullable', 'string', 'max:30'],
             'materials.*.unit_cost' => ['nullable', 'numeric', 'min:0'],
             'materials.*.notes' => ['nullable', 'string', 'max:255'],
+            'expenses' => ['nullable', 'array', 'max:30'],
+            'expenses.*.expense_name' => ['required_with:expenses', 'string', 'max:150'],
+            'expenses.*.price' => ['required_with:expenses', 'numeric', 'min:0', 'max:9999999.99'],
+            'expenses.*.notes' => ['nullable', 'string', 'max:255'],
+            'billing_document_type' => ['nullable', 'string', Rule::in(['quotation', 'invoice', 'skip'])],
             'check_out_latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'check_out_longitude' => ['nullable', 'numeric', 'between:-180,180'],
         ];

@@ -18,7 +18,7 @@ class StoreAssetRequest extends FormRequest
         return [
             'worksite_id' => ['required', 'integer', 'exists:customer_worksites,id'],
             'asset_tag' => ['nullable', 'string', 'max:50', 'unique:customer_assets,asset_tag'],
-            'asset_type' => ['required', 'string', 'max:80'],
+            'asset_type' => ['required', 'string', 'max:150'],
             'brand' => ['nullable', 'string', 'max:80'],
             'model' => ['nullable', 'string', 'max:120'],
             'serial_number' => ['nullable', 'string', 'max:120'],
