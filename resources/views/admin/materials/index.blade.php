@@ -1,4 +1,5 @@
 <x-layouts.app title="Materials Catalog" subtitle="Manage CCTV & network spare parts, cables, and consumables used during field visits">
+    @php $routePrefix = $routePrefix ?? 'admin'; @endphp
     <div
         class="grid grid-cols-1 lg:grid-cols-3 gap-6"
         x-data="{
@@ -13,7 +14,7 @@
         {{-- Add Material Form --}}
         <div>
             <x-ui.card title="Add Material" subtitle="Add a new item to the standard materials dropdown">
-                <form method="POST" action="{{ route('admin.materials.store') }}" class="space-y-3.5">
+                <form method="POST" action="{{ route($routePrefix.'.materials.store') }}" class="space-y-3.5">
                     @csrf
                     <x-ui.input label="Material Name" name="name" :value="old('name')" placeholder="e.g., Cat6 Outdoor UTP Cable" required />
                     <x-ui.input label="Part Code / SKU (Optional)" name="part_code" :value="old('part_code')" placeholder="e.g., CAB-CAT6-OUT" />
@@ -31,7 +32,7 @@
         {{-- Materials Catalog Table --}}
         <div class="lg:col-span-2 space-y-4">
             <x-ui.card>
-                <form method="GET" action="{{ route('admin.materials.index') }}" class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                <form method="GET" action="{{ route($routePrefix.'.materials.index') }}" class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                     <x-ui.input label="Search" name="search" icon="search" :value="$search" placeholder="Material name or part code..." />
                     <x-ui.select
                         label="Status"
@@ -42,7 +43,7 @@
                     />
                     <div class="flex items-center gap-2">
                         <x-ui.button type="submit" variant="primary" size="md" icon="filter" class="flex-1">Filter</x-ui.button>
-                        <x-ui.button :href="route('admin.materials.index')" variant="outline" size="md">Reset</x-ui.button>
+                        <x-ui.button :href="route($routePrefix.'.materials.index')" variant="outline" size="md">Reset</x-ui.button>
                     </div>
                 </form>
             </x-ui.card>
@@ -88,11 +89,11 @@
                                         size="xs"
                                         variant="outline"
                                         icon="pencil"
-                                        x-on:click="editAction = '{{ route('admin.materials.update', $material) }}'; editName = '{{ addslashes($material->name) }}'; editPartCode = '{{ addslashes((string) $material->part_code) }}'; editUnit = '{{ addslashes($material->default_unit) }}'; editCost = '{{ $material->default_unit_cost !== null ? (string) $material->default_unit_cost : '' }}'; editDescription = '{{ addslashes((string) $material->description) }}'; $dispatch('open-modal', 'edit-material-modal')"
+                                        x-on:click="editAction = '{{ route($routePrefix.'.materials.update', $material) }}'; editName = '{{ addslashes($material->name) }}'; editPartCode = '{{ addslashes((string) $material->part_code) }}'; editUnit = '{{ addslashes($material->default_unit) }}'; editCost = '{{ $material->default_unit_cost !== null ? (string) $material->default_unit_cost : '' }}'; editDescription = '{{ addslashes((string) $material->description) }}'; $dispatch('open-modal', 'edit-material-modal')"
                                     >
                                         Edit
                                     </x-ui.button>
-                                    <form method="POST" action="{{ route('admin.materials.toggle', $material) }}">
+                                    <form method="POST" action="{{ route($routePrefix.'.materials.toggle', $material) }}">
                                         @csrf
                                         @method('PATCH')
                                         <x-ui.button type="submit" size="xs" :variant="$material->is_active ? 'outline' : 'secondary'">
@@ -100,7 +101,7 @@
                                         </x-ui.button>
                                     </form>
                                     @if ($material->service_report_materials_count === 0)
-                                        <form method="POST" action="{{ route('admin.materials.destroy', $material) }}">
+                                        <form method="POST" action="{{ route($routePrefix.'.materials.destroy', $material) }}">
                                             @csrf
                                             @method('DELETE')
                                             <x-ui.button type="submit" size="xs" variant="danger" icon="trash-2"></x-ui.button>

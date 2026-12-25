@@ -40,6 +40,8 @@ use App\Http\Controllers\Web\Technician\ComplaintController as TechnicianComplai
 use App\Http\Controllers\Web\Technician\CustomerController as TechnicianCustomerController;
 use App\Http\Controllers\Web\Technician\CustomerOutstandingController as TechnicianCustomerOutstandingController;
 use App\Http\Controllers\Web\Technician\DashboardController as TechnicianDashboardController;
+use App\Http\Controllers\Web\Technician\DirectBillingController as TechnicianDirectBillingController;
+use App\Http\Controllers\Web\Technician\MaterialController as TechnicianMaterialController;
 use App\Http\Controllers\Web\Technician\NotificationController as TechnicianNotificationController;
 use App\Http\Controllers\Web\Technician\VisitExecutionController as TechnicianVisitExecutionController;
 use Illuminate\Support\Facades\Route;
@@ -114,6 +116,8 @@ Route::prefix('admin')
         Route::resource('customers', AdminCustomerController::class)->except(['destroy']);
         Route::get('/customers/{customer}/outstanding', [AdminCustomerOutstandingController::class, 'show'])->name('customers.outstanding');
         Route::post('/customers/{customer}/invoices/{invoice}/payments', [AdminCustomerOutstandingController::class, 'recordPayment'])->name('customers.invoices.pay');
+        Route::get('/customers/{customer}/invoices/{invoice}/preview', [AdminCustomerOutstandingController::class, 'previewInvoice'])->name('customers.invoices.preview');
+        Route::get('/customers/{customer}/invoices/{invoice}/download', [AdminCustomerOutstandingController::class, 'downloadInvoice'])->name('customers.invoices.download');
         Route::patch('/customers/{customer}/activate', [AdminCustomerController::class, 'activate'])->name('customers.activate');
         Route::patch('/customers/{customer}/deactivate', [AdminCustomerController::class, 'deactivate'])->name('customers.deactivate');
 
@@ -319,7 +323,11 @@ Route::prefix('technician')
             Route::delete('/visits/{visit}/photos/{attachment}', [TechnicianVisitExecutionController::class, 'deletePhoto'])->name('visits.photos.destroy');
             Route::post('/visits/{visit}/materials', [TechnicianVisitExecutionController::class, 'addMaterial'])->name('visits.materials.store');
             Route::delete('/visits/{visit}/materials/{material}', [TechnicianVisitExecutionController::class, 'removeMaterial'])->name('visits.materials.destroy');
-            Route::post('/materials', [TechnicianVisitExecutionController::class, 'storeCatalogMaterial'])->name('materials.store');
+            Route::get('/materials', [TechnicianMaterialController::class, 'index'])->name('materials.index');
+            Route::post('/materials', [TechnicianMaterialController::class, 'store'])->name('materials.store');
+            Route::put('/materials/{material}', [TechnicianMaterialController::class, 'update'])->name('materials.update');
+            Route::patch('/materials/{material}/toggle', [TechnicianMaterialController::class, 'toggleActive'])->name('materials.toggle');
+            Route::delete('/materials/{material}', [TechnicianMaterialController::class, 'destroy'])->name('materials.destroy');
             Route::post('/visits/{visit}/expenses', [TechnicianVisitExecutionController::class, 'addExpense'])->name('visits.expenses.store');
             Route::delete('/visits/{visit}/expenses/{expense}', [TechnicianVisitExecutionController::class, 'removeExpense'])->name('visits.expenses.destroy');
             Route::post('/expenses', [TechnicianVisitExecutionController::class, 'storeCatalogExpense'])->name('expenses.store');
@@ -338,5 +346,15 @@ Route::prefix('technician')
             Route::get('/customers/{customer}/invoices/{invoice}/download', [TechnicianCustomerOutstandingController::class, 'downloadInvoice'])->name('customers.invoices.download');
             Route::patch('/customers/{customer}/activate', [TechnicianCustomerController::class, 'activate'])->name('customers.activate');
             Route::patch('/customers/{customer}/deactivate', [TechnicianCustomerController::class, 'deactivate'])->name('customers.deactivate');
+
+            // Standalone Direct Billing (Quotations & Invoices without complaint process)
+            Route::get('/billing', [TechnicianDirectBillingController::class, 'index'])->name('billing.index');
+            Route::get('/billing/create', [TechnicianDirectBillingController::class, 'create'])->name('billing.create');
+            Route::post('/billing', [TechnicianDirectBillingController::class, 'store'])->name('billing.store');
+            Route::get('/billing/{document}/edit', [TechnicianDirectBillingController::class, 'edit'])->name('billing.edit');
+            Route::put('/billing/{document}', [TechnicianDirectBillingController::class, 'update'])->name('billing.update');
+            Route::post('/billing/{document}/generate', [TechnicianDirectBillingController::class, 'generateDocument'])->name('billing.generate');
+            Route::get('/billing/{document}/preview', [TechnicianDirectBillingController::class, 'previewPdf'])->name('billing.preview');
+            Route::get('/billing/{document}/download', [TechnicianDirectBillingController::class, 'downloadPdf'])->name('billing.download');
         });
     });

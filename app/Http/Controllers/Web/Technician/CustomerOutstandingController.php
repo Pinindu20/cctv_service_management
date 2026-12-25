@@ -42,7 +42,7 @@ class CustomerOutstandingController extends Controller
         $summary = $this->invoiceService->summarizeInvoices(clone $query);
 
         $invoices = $query
-            ->with(['serviceReport', 'serviceVisit', 'complaint', 'payments.recordedBy'])
+            ->with(['serviceReport', 'directBillingDocument', 'serviceVisit', 'complaint', 'payments.recordedBy'])
             ->paginate(20)
             ->withQueryString();
 
@@ -93,6 +93,13 @@ class CustomerOutstandingController extends Controller
     public function previewInvoice(Customer $customer, CustomerInvoice $invoice): Response
     {
         abort_unless((int) $invoice->customer_id === (int) $customer->id, 404);
+
+        if ($invoice->direct_billing_document_id) {
+            $document = $invoice->directBillingDocument()->firstOrFail();
+
+            return $this->pdfService->previewDirectBillingDocumentResponse($document, 'invoice');
+        }
+
         $report = $invoice->serviceReport()->firstOrFail();
         Gate::authorize('downloadBillingDocument', $report);
 
@@ -102,6 +109,13 @@ class CustomerOutstandingController extends Controller
     public function downloadInvoice(Customer $customer, CustomerInvoice $invoice): Response
     {
         abort_unless((int) $invoice->customer_id === (int) $customer->id, 404);
+
+        if ($invoice->direct_billing_document_id) {
+            $document = $invoice->directBillingDocument()->firstOrFail();
+
+            return $this->pdfService->downloadDirectBillingDocumentResponse($document, 'invoice');
+        }
+
         $report = $invoice->serviceReport()->firstOrFail();
         Gate::authorize('downloadBillingDocument', $report);
 

@@ -144,6 +144,14 @@
                                         <span class="font-mono">{{ $invoice->complaint->complaint_number }}</span>
                                     @endif
                                 @endif
+                                @if ($invoice->direct_billing_document_id && ! $invoice->serviceReport && ! $invoice->complaint)
+                                    <span class="inline-flex items-center rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700">
+                                        Direct Sale / Billing
+                                    </span>
+                                    @if ($invoice->directBillingDocument?->title)
+                                        <span>{{ $invoice->directBillingDocument->title }}</span>
+                                    @endif
+                                @endif
                             </div>
                         </td>
 
@@ -253,14 +261,19 @@
                         </td>
 
                         <td class="px-4 py-3.5 text-center">
-                            @if ($invoice->service_report_id)
+                            @if ($invoice->service_report_id || $invoice->direct_billing_document_id)
                                 @php
-                                    $invoicePreviewUrl = $routePrefix === 'admin'
-                                        ? route('admin.reports.billing-document.preview', ['report' => $invoice->service_report_id, 'type' => 'invoice'])
-                                        : route('technician.customers.invoices.preview', ['customer' => $customer, 'invoice' => $invoice]);
-                                    $invoiceDownloadUrl = $routePrefix === 'admin'
-                                        ? route('admin.reports.billing-document.download', ['report' => $invoice->service_report_id, 'type' => 'invoice'])
-                                        : route('technician.customers.invoices.download', ['customer' => $customer, 'invoice' => $invoice]);
+                                    if ($invoice->direct_billing_document_id) {
+                                        $invoicePreviewUrl = route($routePrefix.'.customers.invoices.preview', ['customer' => $customer, 'invoice' => $invoice]);
+                                        $invoiceDownloadUrl = route($routePrefix.'.customers.invoices.download', ['customer' => $customer, 'invoice' => $invoice]);
+                                    } else {
+                                        $invoicePreviewUrl = $routePrefix === 'admin'
+                                            ? route('admin.reports.billing-document.preview', ['report' => $invoice->service_report_id, 'type' => 'invoice'])
+                                            : route('technician.customers.invoices.preview', ['customer' => $customer, 'invoice' => $invoice]);
+                                        $invoiceDownloadUrl = $routePrefix === 'admin'
+                                            ? route('admin.reports.billing-document.download', ['report' => $invoice->service_report_id, 'type' => 'invoice'])
+                                            : route('technician.customers.invoices.download', ['customer' => $customer, 'invoice' => $invoice]);
+                                    }
                                 @endphp
                                 <button
                                     type="button"

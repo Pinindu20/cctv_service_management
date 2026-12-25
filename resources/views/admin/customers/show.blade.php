@@ -5,6 +5,11 @@
             <x-ui.button :href="route($routePrefix.'.customers.outstanding', $customer)" variant="secondary" size="sm" icon="receipt">
                 Outstanding
             </x-ui.button>
+            @if ($routePrefix === 'technician')
+                <x-ui.button :href="route('technician.billing.create', ['customer_id' => $customer->id])" variant="primary" size="sm" icon="file-plus">
+                    Invoice / Quote
+                </x-ui.button>
+            @endif
             @if ($routePrefix === 'admin')
                 <x-ui.button :href="route('admin.worksites.create', ['customer_id' => $customer->id])" variant="primary" size="sm" icon="map-pin">
                     Add Worksite

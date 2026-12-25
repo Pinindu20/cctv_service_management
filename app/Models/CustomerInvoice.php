@@ -12,6 +12,7 @@ class CustomerInvoice extends Model
     protected $fillable = [
         'customer_id',
         'service_report_id',
+        'direct_billing_document_id',
         'service_visit_id',
         'complaint_id',
         'invoice_number',
@@ -43,6 +44,11 @@ class CustomerInvoice extends Model
     public function serviceReport(): BelongsTo
     {
         return $this->belongsTo(ServiceReport::class);
+    }
+
+    public function directBillingDocument(): BelongsTo
+    {
+        return $this->belongsTo(DirectBillingDocument::class, 'direct_billing_document_id');
     }
 
     public function serviceVisit(): BelongsTo

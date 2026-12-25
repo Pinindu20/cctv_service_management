@@ -1,8 +1,15 @@
 <x-layouts.app title="Technician Portal" subtitle="Field technician qualification, approval status, and dispatch readiness">
     <x-slot:headerActions>
-        <x-ui.button :href="route('technician.availability.index')" variant="primary" size="sm" icon="calendar-days">
-            Manage Availability
-        </x-ui.button>
+        <div class="flex flex-wrap items-center gap-2">
+            @if ($technician?->isApproved())
+                <x-ui.button :href="route('technician.billing.create')" variant="secondary" size="sm" icon="receipt">
+                    New Invoice / Quote
+                </x-ui.button>
+            @endif
+            <x-ui.button :href="route('technician.availability.index')" variant="primary" size="sm" icon="calendar-days">
+                Manage Availability
+            </x-ui.button>
+        </div>
     </x-slot:headerActions>
 
     <div class="space-y-6">

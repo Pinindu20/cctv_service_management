@@ -6,6 +6,7 @@ use App\Exceptions\DomainException;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoicePayment;
+use App\Models\DirectBillingDocument;
 use App\Models\ServiceReport;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -76,6 +77,62 @@ class CustomerInvoiceService
                 'service_visit_id' => $visit?->id,
                 'complaint_id' => $visit?->complaint_id,
                 'invoice_number' => $invoiceNumber,
+                'invoice_amount' => $invoiceAmount,
+                'paid_amount' => 0.00,
+                'remaining_amount' => $invoiceAmount,
+                'payment_status' => $status,
+                'issued_at' => $issuedAt,
+                'created_by_user_id' => $actor?->id,
+            ]);
+        });
+    }
+
+    public function syncFromDirectBillingDocument(DirectBillingDocument $document, ?User $actor = null): ?CustomerInvoice
+    {
+        if (! $document->hasInvoice() || $document->customer_id === null || ! $document->invoice_number) {
+            return null;
+        }
+
+        $tz = config('app.timezone', 'Asia/Colombo');
+
+        return DB::transaction(function () use ($document, $actor, $tz): CustomerInvoice {
+            /** @var CustomerInvoice|null $existing */
+            $existing = CustomerInvoice::query()
+                ->where('direct_billing_document_id', $document->id)
+                ->lockForUpdate()
+                ->first();
+
+            $invoiceAmount = round((float) $document->grand_total, 2);
+
+            if ($existing !== null) {
+                $paidAmount = round((float) $existing->paid_amount, 2);
+                $remaining = max(0.0, round($invoiceAmount - $paidAmount, 2));
+                $status = $this->resolvePaymentStatus($invoiceAmount, $paidAmount, $remaining);
+
+                $existing->update([
+                    'customer_id' => $document->customer_id,
+                    'service_report_id' => null,
+                    'service_visit_id' => null,
+                    'complaint_id' => null,
+                    'invoice_number' => $document->invoice_number,
+                    'invoice_amount' => $invoiceAmount,
+                    'remaining_amount' => $remaining,
+                    'payment_status' => $status,
+                ]);
+
+                return $existing->fresh();
+            }
+
+            $issuedAt = $document->invoice_generated_at ?? $document->issued_at ?? now($tz);
+            $status = $invoiceAmount <= 0.0 ? 'paid' : 'unpaid';
+
+            return CustomerInvoice::query()->create([
+                'customer_id' => $document->customer_id,
+                'service_report_id' => null,
+                'direct_billing_document_id' => $document->id,
+                'service_visit_id' => null,
+                'complaint_id' => null,
+                'invoice_number' => $document->invoice_number,
                 'invoice_amount' => $invoiceAmount,
                 'paid_amount' => 0.00,
                 'remaining_amount' => $invoiceAmount,

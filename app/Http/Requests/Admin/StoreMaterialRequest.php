@@ -10,7 +10,18 @@ class StoreMaterialRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->isAdmin() ?? false;
+        $user = $this->user();
+        if (! $user || ! $user->is_active) {
+            return false;
+        }
+
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        return $user->isTechnician()
+            && $user->technicianProfile !== null
+            && $user->technicianProfile->isApproved();
     }
 
     public function rules(): array

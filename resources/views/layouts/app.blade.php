@@ -315,6 +315,22 @@
                                     <x-ui.icon name="users" class="w-4 h-4 shrink-0" />
                                     <span x-show="!sidebarCollapsed">Customers</span>
                                 </a>
+                                <a href="{{ route('technician.materials.index') }}" @class([
+                                    'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
+                                    'bg-brand-600 text-white shadow-xs' => request()->routeIs('technician.materials.*'),
+                                    'text-slate-300 hover:bg-navy-900 hover:text-white' => ! request()->routeIs('technician.materials.*'),
+                                ])>
+                                    <x-ui.icon name="package" class="w-4 h-4 shrink-0" />
+                                    <span x-show="!sidebarCollapsed">Materials</span>
+                                </a>
+                                <a href="{{ route('technician.billing.index') }}" @class([
+                                    'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
+                                    'bg-brand-600 text-white shadow-xs' => request()->routeIs('technician.billing.*'),
+                                    'text-slate-300 hover:bg-navy-900 hover:text-white' => ! request()->routeIs('technician.billing.*'),
+                                ])>
+                                    <x-ui.icon name="receipt" class="w-4 h-4 shrink-0" />
+                                    <span x-show="!sidebarCollapsed">Direct Billing</span>
+                                </a>
                             @endif
                             <a href="{{ route('technician.notifications.index') }}" @class([
                                 'flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',

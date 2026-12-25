@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\DirectBillingDocument;
 use App\Models\ServiceReport;
 use App\Models\ServiceReportAttachment;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -139,6 +140,69 @@ class ServiceReportPdfService
         $filename = ($report->documentNumberFor($resolvedType) ?: 'billing-document').'.pdf';
 
         return $this->buildBillingDocumentPdf($report, $resolvedType)->download($filename);
+    }
+
+    public function buildDirectBillingDocumentPdf(DirectBillingDocument $document, ?string $type = null): DompdfWrapper
+    {
+        $resolvedType = $document->resolvedDocumentType($type);
+        abort_unless($resolvedType !== null, 404, 'The requested quotation or invoice has not been generated for this record.');
+
+        $documentNumber = $document->documentNumberFor($resolvedType);
+        $issuedAt = $document->documentGeneratedAtFor($resolvedType);
+
+        $document->load([
+            'customer.user',
+            'worksite',
+            'technician.user',
+            'createdBy',
+            'materials',
+            'expenses',
+        ]);
+
+        $company = $this->companyDetailService->current();
+        $companyLogoDataUri = $this->companyDetailService->logoDataUri($company);
+
+        $isInvoice = $resolvedType === 'invoice';
+        $materialsTotal = $document->materialsTotal();
+        $expensesTotal = $document->expensesTotal();
+        $grandTotal = round($materialsTotal + $expensesTotal, 2);
+
+        return Pdf::loadView('reports.direct-billing-document-pdf', [
+            'document' => $document,
+            'customer' => $document->customer,
+            'worksite' => $document->worksite,
+            'technician' => $document->technician,
+            'company' => $company,
+            'companyLogoDataUri' => $companyLogoDataUri,
+            'currency' => $company->currency_symbol ?: 'LKR',
+            'documentType' => $resolvedType,
+            'documentLabel' => $isInvoice ? 'INVOICE' : 'QUOTATION',
+            'documentNumber' => $documentNumber,
+            'issuedAt' => $issuedAt,
+            'terms' => $isInvoice ? $company->invoice_terms : $company->quotation_terms,
+            'materialsTotal' => $materialsTotal,
+            'expensesTotal' => $expensesTotal,
+            'grandTotal' => $grandTotal,
+            'tz' => config('app.timezone', 'Asia/Colombo'),
+        ])->setPaper('a4', 'portrait');
+    }
+
+    public function previewDirectBillingDocumentResponse(DirectBillingDocument $document, ?string $type = null): Response
+    {
+        $resolvedType = $document->resolvedDocumentType($type);
+        abort_unless($resolvedType !== null, 404, 'The requested quotation or invoice has not been generated for this record.');
+        $filename = ($document->documentNumberFor($resolvedType) ?: 'direct-billing').'.pdf';
+
+        return $this->buildDirectBillingDocumentPdf($document, $resolvedType)->stream($filename);
+    }
+
+    public function downloadDirectBillingDocumentResponse(DirectBillingDocument $document, ?string $type = null): Response
+    {
+        $resolvedType = $document->resolvedDocumentType($type);
+        abort_unless($resolvedType !== null, 404, 'The requested quotation or invoice has not been generated for this record.');
+        $filename = ($document->documentNumberFor($resolvedType) ?: 'direct-billing').'.pdf';
+
+        return $this->buildDirectBillingDocumentPdf($document, $resolvedType)->download($filename);
     }
 
     /**

@@ -242,7 +242,7 @@ class CustomerController extends Controller
         $currency = $this->companyDetailService->current()->currency_symbol ?: 'LKR';
 
         $invoices = $query
-            ->with(['serviceReport:id,report_number', 'complaint:id,complaint_number'])
+            ->with(['serviceReport:id,report_number', 'directBillingDocument:id,title', 'complaint:id,complaint_number'])
             ->withCount('payments')
             ->get()
             ->map(fn (CustomerInvoice $invoice) => $this->transformInvoice($invoice))
@@ -278,7 +278,7 @@ class CustomerController extends Controller
             return $this->errorResponse($e->getMessage(), $e->errorCode, $e->statusCode);
         }
 
-        $updated->load(['serviceReport:id,report_number', 'complaint:id,complaint_number'])
+        $updated->load(['serviceReport:id,report_number', 'directBillingDocument:id,title', 'complaint:id,complaint_number'])
             ->loadCount('payments');
 
         return $this->successResponse(
@@ -322,6 +322,8 @@ class CustomerController extends Controller
         return [
             'id' => $invoice->id,
             'service_report_id' => $invoice->service_report_id,
+            'direct_billing_document_id' => $invoice->direct_billing_document_id,
+            'is_direct' => $invoice->direct_billing_document_id !== null,
             'service_visit_id' => $invoice->service_visit_id,
             'complaint_id' => $invoice->complaint_id,
             'report_number' => $invoice->serviceReport?->report_number,
@@ -337,9 +339,11 @@ class CustomerController extends Controller
             'payment_status_label' => $invoice->paymentStatusLabel(),
             'last_paid_at' => $invoice->last_paid_at?->copy()->timezone($tz)->toIso8601String(),
             'payments_count' => (int) ($invoice->payments_count ?? 0),
-            'pdf_url' => $invoice->service_report_id
-                ? route('api.v1.reports.billing-document.pdf', ['report' => $invoice->service_report_id, 'type' => 'invoice'])
-                : null,
+            'pdf_url' => $invoice->direct_billing_document_id
+                ? route('api.v1.technician.direct-billing.pdf', ['document' => $invoice->direct_billing_document_id, 'type' => 'invoice'])
+                : ($invoice->service_report_id
+                    ? route('api.v1.reports.billing-document.pdf', ['report' => $invoice->service_report_id, 'type' => 'invoice'])
+                    : null),
         ];
     }
 }

@@ -292,4 +292,149 @@ class MaterialCatalogTest extends TestCase
             ->assertSee('Cat6 Outdoor UTP Cable')
             ->assertDontSee('Equipment Type');
     }
+
+    public function test_approved_technician_can_operate_full_materials_module_via_web_and_api(): void
+    {
+        $district = District::query()->firstOrFail();
+        $town = $district->towns()->firstOrFail();
+        $position = TechnicianPosition::query()->firstOrFail();
+
+        $techUser = User::factory()->withRole(UserRole::Technician)->create(['is_active' => true]);
+        Technician::query()->create([
+            'user_id' => $techUser->id,
+            'position_id' => $position->id,
+            'district_id' => $district->id,
+            'town_id' => $town->id,
+            'employee_code' => 'TECH-000801',
+            'nic' => '199312345678',
+            'address' => 'Colombo',
+            'approval_status' => TechnicianApprovalStatus::Approved,
+            'approved_at' => now(),
+            'is_available_for_dispatch' => true,
+        ]);
+
+        // Technician sidebar shows Materials link
+        $this->actingAs($techUser)
+            ->get(route('technician.dashboard'))
+            ->assertOk()
+            ->assertSee(route('technician.materials.index'));
+
+        // Technician Web CRUD
+        $this->actingAs($techUser)
+            ->get(route('technician.materials.index'))
+            ->assertOk()
+            ->assertSee('Cat6 Outdoor UTP Cable');
+
+        $this->actingAs($techUser)
+            ->post(route('technician.materials.store'), [
+                'name' => 'RJ45 Shielded Connector',
+                'part_code' => 'CON-RJ45-SH',
+                'default_unit' => 'pcs',
+                'default_unit_cost' => '180.00',
+                'description' => 'Shielded Cat6 plug',
+            ])
+            ->assertRedirect();
+
+        $material = Material::query()->where('name', 'RJ45 Shielded Connector')->firstOrFail();
+
+        $this->actingAs($techUser)
+            ->put(route('technician.materials.update', $material), [
+                'name' => 'RJ45 Shielded Connector Pro',
+                'part_code' => 'CON-RJ45-PRO',
+                'default_unit' => 'pcs',
+                'default_unit_cost' => '220.00',
+            ])
+            ->assertRedirect();
+        $this->assertSame('RJ45 Shielded Connector Pro', $material->fresh()->name);
+
+        $this->actingAs($techUser)->patch(route('technician.materials.toggle', $material))->assertRedirect();
+        $this->assertFalse($material->fresh()->is_active);
+        $this->actingAs($techUser)->patch(route('technician.materials.toggle', $material))->assertRedirect();
+        $this->assertTrue($material->fresh()->is_active);
+
+        $this->actingAs($techUser)->delete(route('technician.materials.destroy', $material))->assertRedirect();
+        $this->assertDatabaseMissing('materials', ['id' => $material->id]);
+
+        // API v1 full flow
+        $this->app['auth']->forgetGuards();
+        $techToken = $techUser->createToken('tech-mat')->plainTextToken;
+
+        $this->withToken($techToken)
+            ->getJson('/api/v1/technician/materials?status=active')
+            ->assertOk()
+            ->assertJsonFragment(['name' => 'Cat6 Outdoor UTP Cable']);
+
+        $created = $this->withToken($techToken)
+            ->postJson('/api/v1/technician/materials', [
+                'name' => 'PoE Splitter 12V',
+                'part_code' => 'POE-SPL-12',
+                'default_unit' => 'pcs',
+                'default_unit_cost' => 1450.00,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.is_active', true);
+
+        $id = (int) $created->json('data.id');
+
+        $this->withToken($techToken)
+            ->putJson("/api/v1/technician/materials/{$id}", [
+                'name' => 'PoE Splitter 12V Gigabit',
+                'part_code' => 'POE-SPL-12G',
+                'default_unit' => 'pcs',
+                'default_unit_cost' => 1850.00,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'PoE Splitter 12V Gigabit');
+
+        $this->withToken($techToken)
+            ->patchJson("/api/v1/technician/materials/{$id}/toggle")
+            ->assertOk()
+            ->assertJsonPath('data.is_active', false);
+
+        $this->withToken($techToken)
+            ->deleteJson("/api/v1/technician/materials/{$id}")
+            ->assertOk();
+
+        $this->assertDatabaseMissing('materials', ['id' => $id]);
+    }
+
+    public function test_pending_technician_and_customer_cannot_manage_materials(): void
+    {
+        $district = District::query()->firstOrFail();
+        $town = $district->towns()->firstOrFail();
+        $position = TechnicianPosition::query()->firstOrFail();
+
+        $pendingTech = User::factory()->withRole(UserRole::Technician)->create(['is_active' => true]);
+        Technician::query()->create([
+            'user_id' => $pendingTech->id,
+            'position_id' => $position->id,
+            'district_id' => $district->id,
+            'town_id' => $town->id,
+            'employee_code' => 'TECH-000899',
+            'nic' => '199412345678',
+            'address' => 'Colombo',
+            'approval_status' => TechnicianApprovalStatus::Pending,
+            'is_available_for_dispatch' => false,
+        ]);
+
+        $customer = User::factory()->withRole(UserRole::Customer)->create(['is_active' => true]);
+
+        // Pending technician blocked on web & API
+        $this->actingAs($pendingTech)->get(route('technician.materials.index'))->assertRedirect();
+        $this->app['auth']->forgetGuards();
+        $pendingToken = $pendingTech->createToken('pending-mat')->plainTextToken;
+        $this->withToken($pendingToken)
+            ->getJson('/api/v1/technician/materials')
+            ->assertForbidden()
+            ->assertJsonPath('error_code', 'TECHNICIAN_NOT_APPROVED');
+
+        // Customer blocked on web & API
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($customer)->get(route('technician.materials.index'))->assertForbidden();
+        $this->app['auth']->forgetGuards();
+        $custToken = $customer->createToken('cust-mat')->plainTextToken;
+        $this->withToken($custToken)
+            ->getJson('/api/v1/technician/materials')
+            ->assertForbidden();
+    }
 }

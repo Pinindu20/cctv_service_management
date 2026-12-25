@@ -9,8 +9,10 @@ use App\Models\Customer;
 use App\Models\CustomerInvoice;
 use App\Services\CompanyDetailService;
 use App\Services\CustomerInvoiceService;
+use App\Services\ServiceReportPdfService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -19,6 +21,7 @@ class CustomerOutstandingController extends Controller
     public function __construct(
         private readonly CustomerInvoiceService $invoiceService,
         private readonly CompanyDetailService $companyDetailService,
+        private readonly ServiceReportPdfService $pdfService,
     ) {}
 
     public function show(Request $request, Customer $customer): View
@@ -39,7 +42,7 @@ class CustomerOutstandingController extends Controller
         $summary = $this->invoiceService->summarizeInvoices(clone $query);
 
         $invoices = $query
-            ->with(['serviceReport', 'complaint', 'payments.recordedBy'])
+            ->with(['serviceReport', 'directBillingDocument', 'complaint', 'payments.recordedBy'])
             ->paginate(20)
             ->withQueryString();
 
@@ -83,5 +86,37 @@ class CustomerOutstandingController extends Controller
             'success',
             "Payment of {$currency} ".number_format($amount, 2)." recorded for {$updated->invoice_number}."
         );
+    }
+
+    public function previewInvoice(Customer $customer, CustomerInvoice $invoice): Response
+    {
+        abort_unless((int) $invoice->customer_id === (int) $customer->id, 404);
+
+        if ($invoice->direct_billing_document_id) {
+            $document = $invoice->directBillingDocument()->firstOrFail();
+
+            return $this->pdfService->previewDirectBillingDocumentResponse($document, 'invoice');
+        }
+
+        $report = $invoice->serviceReport()->firstOrFail();
+        Gate::authorize('downloadBillingDocument', $report);
+
+        return $this->pdfService->previewBillingDocumentResponse($report, 'invoice');
+    }
+
+    public function downloadInvoice(Customer $customer, CustomerInvoice $invoice): Response
+    {
+        abort_unless((int) $invoice->customer_id === (int) $customer->id, 404);
+
+        if ($invoice->direct_billing_document_id) {
+            $document = $invoice->directBillingDocument()->firstOrFail();
+
+            return $this->pdfService->downloadDirectBillingDocumentResponse($document, 'invoice');
+        }
+
+        $report = $invoice->serviceReport()->firstOrFail();
+        Gate::authorize('downloadBillingDocument', $report);
+
+        return $this->pdfService->downloadBillingDocumentResponse($report, 'invoice');
     }
 }

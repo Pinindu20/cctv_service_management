@@ -18,7 +18,9 @@ use App\Http\Controllers\Api\V1\Technician\AppointmentController as TechnicianAp
 use App\Http\Controllers\Api\V1\Technician\AvailabilityController as TechnicianAvailabilityApiController;
 use App\Http\Controllers\Api\V1\Technician\ComplaintController as TechnicianComplaintApiController;
 use App\Http\Controllers\Api\V1\Technician\CustomerController as TechnicianCustomerApiController;
+use App\Http\Controllers\Api\V1\Technician\DirectBillingController as TechnicianDirectBillingApiController;
 use App\Http\Controllers\Api\V1\Technician\LocationTrackingController as TechnicianLocationTrackingApiController;
+use App\Http\Controllers\Api\V1\Technician\MaterialController as TechnicianMaterialApiController;
 use App\Http\Controllers\Api\V1\Technician\PortalController as TechnicianPortalApiController;
 use App\Http\Controllers\Api\V1\Technician\VisitExecutionController as TechnicianVisitExecutionApiController;
 use Illuminate\Http\Request;
@@ -179,6 +181,14 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api-general'])->group(fun
                 Route::get('/customers/{customer}/outstanding', [TechnicianCustomerApiController::class, 'outstanding'])->name('customers.outstanding');
                 Route::post('/customers/{customer}/invoices/{invoice}/payments', [TechnicianCustomerApiController::class, 'recordPayment'])->name('customers.invoices.pay');
 
+                // Standalone Direct Billing (Quotations & Invoices without complaint process)
+                Route::get('/direct-billing', [TechnicianDirectBillingApiController::class, 'index'])->name('direct-billing.index');
+                Route::post('/direct-billing', [TechnicianDirectBillingApiController::class, 'store'])->name('direct-billing.store');
+                Route::get('/direct-billing/{document}', [TechnicianDirectBillingApiController::class, 'show'])->name('direct-billing.show');
+                Route::put('/direct-billing/{document}', [TechnicianDirectBillingApiController::class, 'update'])->name('direct-billing.update');
+                Route::post('/direct-billing/{document}/generate', [TechnicianDirectBillingApiController::class, 'generateDocument'])->name('direct-billing.generate');
+                Route::get('/direct-billing/{document}/pdf', [TechnicianDirectBillingApiController::class, 'downloadPdf'])->name('direct-billing.pdf');
+
                 // Field Job Workflow & Service Report Submission
                 Route::get('/visits/{visit}', [TechnicianVisitExecutionApiController::class, 'show'])->name('visits.show');
                 Route::post('/visits/{visit}/en-route', [TechnicianVisitExecutionApiController::class, 'markEnRoute'])->name('visits.en-route');
@@ -191,7 +201,11 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api-general'])->group(fun
                 Route::post('/visits/{visit}/materials', [TechnicianVisitExecutionApiController::class, 'addMaterial'])->name('visits.materials.store');
                 Route::put('/visits/{visit}/materials/{material}', [TechnicianVisitExecutionApiController::class, 'updateMaterial'])->name('visits.materials.update');
                 Route::delete('/visits/{visit}/materials/{material}', [TechnicianVisitExecutionApiController::class, 'removeMaterial'])->name('visits.materials.destroy');
-                Route::post('/materials', [TechnicianVisitExecutionApiController::class, 'storeCatalogMaterial'])->name('materials.store');
+                Route::get('/materials', [TechnicianMaterialApiController::class, 'index'])->name('materials.index');
+                Route::post('/materials', [TechnicianMaterialApiController::class, 'store'])->name('materials.store');
+                Route::put('/materials/{material}', [TechnicianMaterialApiController::class, 'update'])->name('materials.update');
+                Route::patch('/materials/{material}/toggle', [TechnicianMaterialApiController::class, 'toggleActive'])->name('materials.toggle');
+                Route::delete('/materials/{material}', [TechnicianMaterialApiController::class, 'destroy'])->name('materials.destroy');
                 Route::post('/visits/{visit}/expenses', [TechnicianVisitExecutionApiController::class, 'addExpense'])->name('visits.expenses.store');
                 Route::put('/visits/{visit}/expenses/{expense}', [TechnicianVisitExecutionApiController::class, 'updateExpense'])->name('visits.expenses.update');
                 Route::delete('/visits/{visit}/expenses/{expense}', [TechnicianVisitExecutionApiController::class, 'removeExpense'])->name('visits.expenses.destroy');
