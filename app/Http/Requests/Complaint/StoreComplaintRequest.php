@@ -4,6 +4,7 @@ namespace App\Http\Requests\Complaint;
 
 use App\Enums\ComplaintStatus;
 use App\Models\Complaint;
+use App\Models\ComplaintPriority;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -12,6 +13,25 @@ class StoreComplaintRequest extends FormRequest
     public function authorize(): bool
     {
         return $this->user()?->can('create', Complaint::class) ?? false;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $description = $this->input('description');
+        $normalizedDescription = $description !== null ? trim((string) $description) : null;
+        if ($normalizedDescription === '') {
+            $normalizedDescription = null;
+        }
+
+        $priorityId = $this->input('priority_id');
+        if ($priorityId === null || $priorityId === '') {
+            $priorityId = ComplaintPriority::defaultNormal()?->id;
+        }
+
+        $this->merge([
+            'description' => $normalizedDescription,
+            'priority_id' => $priorityId,
+        ]);
     }
 
     public function rules(): array
@@ -35,10 +55,10 @@ class StoreComplaintRequest extends FormRequest
                     fn ($query) => $query->where('category_id', $this->input('category_id'))
                 ),
             ],
-            'priority_id' => ['required', 'integer', 'exists:complaint_priorities,id'],
+            'priority_id' => ['nullable', 'integer', 'exists:complaint_priorities,id'],
             'asset_id' => ['nullable', 'integer', 'exists:customer_assets,id'],
             'title' => ['required', 'string', 'min:4', 'max:200'],
-            'description' => ['required', 'string', 'min:10', 'max:5000'],
+            'description' => ['nullable', 'string', 'max:5000'],
             'source_channel' => ['nullable', 'string', Rule::in(['web_portal', 'flutter_app', 'phone', 'email', 'walk_in'])],
             'is_open_for_acceptance' => ['nullable', 'boolean'],
             'attachments' => ['nullable', 'array', 'max:5'],

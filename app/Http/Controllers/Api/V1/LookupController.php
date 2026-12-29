@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Bank;
 use App\Models\ComplaintCategory;
 use App\Models\ComplaintPriority;
 use App\Models\CustomerAsset;
@@ -75,10 +76,23 @@ class LookupController extends Controller
 
     public function complaintPriorities(): JsonResponse
     {
+        $defaultPriorityId = ComplaintPriority::defaultNormal()?->id;
+
         $priorities = ComplaintPriority::query()
             ->active()
             ->orderBy('severity_rank')
-            ->get(['id', 'name', 'code', 'severity_rank', 'sla_response_hours', 'sla_resolution_hours', 'color_hex']);
+            ->get(['id', 'name', 'code', 'severity_rank', 'sla_response_hours', 'sla_resolution_hours', 'color_hex'])
+            ->map(fn (ComplaintPriority $priority): array => [
+                'id' => $priority->id,
+                'name' => $priority->name,
+                'code' => $priority->code,
+                'severity_rank' => $priority->severity_rank,
+                'sla_response_hours' => $priority->sla_response_hours,
+                'sla_resolution_hours' => $priority->sla_resolution_hours,
+                'color_hex' => $priority->color_hex,
+                'is_default' => $defaultPriorityId !== null && (int) $priority->id === (int) $defaultPriorityId,
+            ])
+            ->values();
 
         return $this->successResponse($priorities);
     }
@@ -106,6 +120,26 @@ class LookupController extends Controller
     public function companyDetails(CompanyDetailService $companyDetailService): JsonResponse
     {
         return $this->successResponse($companyDetailService->toPublicArray());
+    }
+
+    public function banks(): JsonResponse
+    {
+        $banks = Bank::query()
+            ->active()
+            ->orderBy('name')
+            ->get(['id', 'name', 'code']);
+
+        return $this->successResponse($banks);
+    }
+
+    public function branchesByBank(Bank $bank): JsonResponse
+    {
+        $branches = $bank->branches()
+            ->active()
+            ->orderBy('name')
+            ->get(['id', 'bank_id', 'name', 'code']);
+
+        return $this->successResponse($branches);
     }
 
     public function worksiteAssets(Request $request, CustomerWorksite $worksite): JsonResponse

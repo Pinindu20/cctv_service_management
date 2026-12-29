@@ -84,7 +84,9 @@ class ComplaintController extends Controller
             ->orderBy('severity_rank')
             ->get();
 
-        return view('customer.complaints.create', compact('worksites', 'categories', 'priorities'));
+        $defaultPriorityId = ComplaintPriority::defaultNormal()?->id ?? $priorities->first()?->id;
+
+        return view('customer.complaints.create', compact('worksites', 'categories', 'priorities', 'defaultPriorityId'));
     }
 
     public function store(StoreComplaintRequest $request): RedirectResponse

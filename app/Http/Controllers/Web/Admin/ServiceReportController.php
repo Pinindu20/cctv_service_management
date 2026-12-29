@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web\Admin;
 
+use App\Exceptions\DomainException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Maintenance\UpdateBillingItemsRequest;
 use App\Models\Expense;
@@ -113,7 +114,11 @@ class ServiceReportController extends Controller
         ]);
 
         $type = $validated['type'];
-        $updated = $this->maintenanceService->generateBillingDocument($report, $type, $request->user());
+        try {
+            $updated = $this->maintenanceService->generateBillingDocument($report, $type, $request->user());
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
         $label = $updated->billingDocumentLabel($type);
         $number = $updated->documentNumberFor($type);
 

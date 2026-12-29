@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Technician;
 
+use App\Exceptions\DomainException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Maintenance\AddVisitProgressRequest;
 use App\Http\Requests\Maintenance\StoreVisitExpenseRequest;
@@ -235,14 +236,18 @@ class VisitExecutionController extends Controller
 
     public function complete(SubmitServiceReportRequest $request, ServiceVisit $visit): JsonResponse
     {
-        $report = $this->maintenanceService->completeJobAndSubmitReport(
-            $visit,
-            $request->user(),
-            $request->validated(),
-            $request->file('before_photos', []),
-            $request->file('after_photos', []),
-            $request->file('customer_signature')
-        );
+        try {
+            $report = $this->maintenanceService->completeJobAndSubmitReport(
+                $visit,
+                $request->user(),
+                $request->validated(),
+                $request->file('before_photos', []),
+                $request->file('after_photos', []),
+                $request->file('customer_signature')
+            );
+        } catch (DomainException $e) {
+            return $this->errorResponse($e->getMessage(), $e->errorCode, $e->statusCode);
+        }
 
         return $this->createdResponse(
             new ServiceReportResource($report),

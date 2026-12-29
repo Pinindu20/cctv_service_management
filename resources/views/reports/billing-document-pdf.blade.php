@@ -4,20 +4,22 @@
     <meta charset="utf-8">
     <title>{{ $documentNumber }} — {{ $documentLabel }}</title>
     <style>
+        @page {
+            margin: 18px 22px;
+        }
         body {
             font-family: DejaVu Sans, sans-serif;
-            font-size: 11px;
+            font-size: 9.5px;
             color: #1e293b;
-            line-height: 1.45;
+            line-height: 1.42;
             margin: 0;
-            padding: 20px 24px;
+            padding: 4px 6px;
+            background-color: #ffffff;
         }
         .header {
-            background-color: #0f172a;
-            color: #ffffff;
-            padding: 18px 20px;
-            border-radius: 6px;
-            margin-bottom: 16px;
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 12px;
+            margin-bottom: 14px;
         }
         .header-table {
             width: 100%;
@@ -27,28 +29,29 @@
             vertical-align: top;
         }
         .company-logo {
-            max-height: 52px;
-            max-width: 120px;
-            margin-right: 12px;
+            height: 58px;
+            width: auto;
+            max-width: 78px;
+            display: block;
             border-radius: 4px;
-            background-color: #ffffff;
-            padding: 3px;
         }
         .company-name {
-            font-size: 17px;
+            font-size: 16.5px;
             font-weight: bold;
-            margin: 0;
-            color: #ffffff;
+            color: #0f172a;
+            margin: 0 0 2px;
+            letter-spacing: 0.2px;
         }
         .company-tagline {
-            font-size: 10px;
-            color: #93c5fd;
-            margin: 2px 0 4px;
+            font-size: 9.5px;
+            font-weight: bold;
+            color: #0b7a67;
+            margin: 0 0 6px;
         }
         .company-meta {
-            font-size: 9px;
-            color: #cbd5e1;
-            margin: 1px 0;
+            font-size: 8.5px;
+            color: #475569;
+            margin: 1.5px 0;
         }
         .doc-box {
             text-align: right;
@@ -57,20 +60,26 @@
         .doc-type {
             font-size: 20px;
             font-weight: bold;
-            letter-spacing: 1.5px;
-            color: {{ $documentType === 'invoice' ? '#4ade80' : '#60a5fa' }};
-            margin: 0;
+            letter-spacing: 0.8px;
+            color: #0b7a67;
+            margin: 0 0 2px;
         }
         .doc-number {
-            font-size: 12px;
+            font-size: 11px;
             font-weight: bold;
-            color: #ffffff;
-            margin: 3px 0;
+            color: #0f172a;
+            margin: 0 0 6px;
+        }
+        .doc-meta-strong {
+            font-size: 8.5px;
+            font-weight: bold;
+            color: #1e293b;
+            margin: 1.5px 0;
         }
         .doc-meta {
-            font-size: 9px;
-            color: #cbd5e1;
-            margin: 1px 0;
+            font-size: 8.5px;
+            color: #475569;
+            margin: 1.5px 0;
         }
         .meta-grid {
             width: 100%;
@@ -78,131 +87,386 @@
             margin-bottom: 14px;
         }
         .meta-grid td {
-            border: 1px solid #cbd5e1;
-            padding: 8px 10px;
             vertical-align: top;
-            width: 50%;
+            padding: 0;
         }
-        .label {
-            font-size: 9px;
+        .eyebrow {
+            font-size: 8px;
             font-weight: bold;
             text-transform: uppercase;
-            color: #64748b;
-            display: block;
-            margin-bottom: 2px;
+            letter-spacing: 0.6px;
+            color: #0b7a67;
+            margin: 0 0 4px;
         }
-        .value {
-            font-size: 11px;
+        .eyebrow .sep {
+            color: #94a3b8;
+            font-weight: normal;
+            margin: 0 3px;
+        }
+        .meta-title {
+            font-size: 10.5px;
+            font-weight: bold;
             color: #0f172a;
-            font-weight: bold;
+            margin: 0 0 2px;
         }
-        .subvalue {
-            font-size: 10px;
+        .meta-title .sep {
+            color: #94a3b8;
+            font-weight: normal;
+            margin: 0 4px;
+        }
+        .meta-line {
+            font-size: 8.8px;
             color: #475569;
+            margin: 1.5px 0;
         }
-        .section {
-            margin-bottom: 14px;
-            border: 1px solid #cbd5e1;
-            border-radius: 4px;
-            overflow: hidden;
+        .meta-line .sep {
+            color: #94a3b8;
+            margin: 0 3px;
         }
-        .section-title {
-            background-color: #eff6ff;
-            color: #1e3a8a;
-            font-size: 10px;
-            font-weight: bold;
-            text-transform: uppercase;
-            padding: 6px 10px;
-            border-bottom: 1px solid #cbd5e1;
+        .meta-line strong {
+            color: #1e293b;
         }
-        .items-table {
+        .section-bar {
             width: 100%;
             border-collapse: collapse;
+            margin: 4px 0 6px;
         }
-        .items-table th, .items-table td {
-            border: 1px solid #cbd5e1;
-            padding: 6px 8px;
-            font-size: 10px;
-            text-align: left;
+        .section-bar td {
+            vertical-align: bottom;
+            padding: 0;
         }
-        .items-table th {
-            background-color: #f8fafc;
-            color: #334155;
-            font-weight: bold;
-        }
-        .subtotal-row td {
-            background-color: #f8fafc;
+        .section-heading {
+            font-size: 12px;
             font-weight: bold;
             color: #0f172a;
+            margin: 14px 0 6px;
         }
-        .text-right {
+        .section-bar .section-heading {
+            margin: 0;
+        }
+        .currency-note {
+            font-size: 8.5px;
+            font-weight: bold;
+            color: #475569;
             text-align: right;
         }
-        .text-center {
-            text-align: center;
-        }
-        .totals-wrapper {
+        .data-table {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 8px;
-            margin-bottom: 14px;
         }
-        .totals-wrapper td.spacer {
-            width: 55%;
+        .data-table thead th {
+            background-color: #0f2138;
+            color: #ffffff;
+            font-size: 8.5px;
+            font-weight: bold;
+            text-align: left;
+            padding: 7px 9px;
+            border: none;
+        }
+        .data-table tbody td {
+            padding: 7px 9px;
+            font-size: 9px;
+            color: #1e293b;
+            border-bottom: 1px solid #e2e8f0;
             vertical-align: top;
-            padding-right: 14px;
+        }
+        .data-table tbody tr.row-alt td {
+            background-color: #f8fafc;
+        }
+        .item-note {
+            display: block;
+            font-size: 8px;
+            color: #64748b;
+            margin-top: 1px;
+        }
+        .muted {
+            color: #64748b;
+        }
+        .text-right {
+            text-align: right !important;
+        }
+        .text-center {
+            text-align: center !important;
+        }
+        .summary-grid {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            margin-bottom: 10px;
+            page-break-inside: avoid;
+        }
+        .summary-grid td {
+            vertical-align: top;
+            padding: 0;
+        }
+        .terms-heading {
+            font-size: 9.2px;
+            font-weight: bold;
+            color: #0b7a67;
+            margin: 0 0 3px;
+        }
+        .terms-body {
+            font-size: 8.5px;
+            color: #475569;
+            margin: 0;
+            white-space: pre-line;
         }
         .totals-table {
             width: 100%;
             border-collapse: collapse;
         }
         .totals-table td {
-            border: 1px solid #cbd5e1;
-            padding: 7px 10px;
-            font-size: 10.5px;
-        }
-        .grand-total td {
-            background-color: #0f172a;
-            color: #ffffff;
-            font-size: 12.5px;
-            font-weight: bold;
-        }
-        .terms-box {
-            border: 1px solid #cbd5e1;
-            border-radius: 4px;
-            padding: 8px 10px;
-            background-color: #f8fafc;
-            font-size: 9.5px;
-            color: #334155;
-            white-space: pre-line;
-        }
-        .footer {
-            margin-top: 16px;
-            border-top: 1px solid #cbd5e1;
-            padding-top: 8px;
+            padding: 4px 0;
             font-size: 9px;
+            color: #475569;
+        }
+        .totals-table tr.total-row td {
+            border-top: 1px solid #cbd5e1;
+            padding-top: 7px;
+            padding-bottom: 2px;
+        }
+        .totals-table tr.invoice-total-highlight td {
+            background-color: #e6f4f1;
+            border-top: 2px solid #0b7a67;
+            border-bottom: 1px solid #b5dfd6;
+            padding: 7px 9px;
+        }
+        .total-label {
+            font-size: 10.5px;
+            font-weight: bold;
+            color: #0f172a;
+        }
+        .total-value {
+            font-size: 13px;
+            font-weight: bold;
+            color: #0b7a67;
+        }
+        .history-section {
+            margin-top: 8px;
+        }
+        .recent-payment {
+            background-color: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            border-left: 4px solid #0b7a67;
+            padding: 8px 12px;
+            margin: 10px 0 11px;
+            page-break-inside: avoid;
+        }
+        .recent-payment-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .recent-payment-table td {
+            padding: 0;
+            vertical-align: middle;
+        }
+        .recent-payment-label {
+            font-size: 9.5px;
+            font-weight: bold;
+            color: #065f46;
+        }
+        .recent-payment-meta {
+            font-size: 8.4px;
+            color: #047857;
+            margin-top: 2px;
+        }
+        .recent-payment-meta .sep {
+            color: #6ee7b7;
+            margin: 0 3px;
+        }
+        .recent-payment-amount {
+            font-size: 12px;
+            font-weight: bold;
+            color: #0b7a67;
+            text-align: right;
+            white-space: nowrap;
+        }
+        .due-banner {
+            background-color: #0b7a67;
+            color: #ffffff;
+            padding: 13px 16px;
+            page-break-inside: avoid;
+        }
+        .due-banner-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .due-banner-table td {
+            padding: 0;
+        }
+        .due-label {
+            font-size: 7.5px;
+            font-weight: bold;
+            letter-spacing: 0.6px;
+            color: #ccfbe8;
+            text-transform: uppercase;
+            margin-bottom: 3px;
+        }
+        .due-val {
+            font-size: 14.5px;
+            font-weight: bold;
+            color: #ffffff;
+        }
+        .due-val-lg {
+            font-size: 17.5px;
+            font-weight: bold;
+            color: #ffffff;
+        }
+        .bank-details-box {
+            margin-top: 12px;
+            padding: 9px 12px;
+            background-color: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-left: 4px solid #0b7a67;
+            page-break-inside: avoid;
+        }
+        .bank-details-eyebrow {
+            font-size: 8px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: #0b7a67;
+            margin: 0 0 5px;
+        }
+        .bank-details-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .bank-details-table td {
+            padding: 0;
+            vertical-align: top;
+        }
+        .bank-details-line {
+            font-size: 8.6px;
+            color: #1e293b;
+            margin: 1.5px 0;
+        }
+        .bank-details-label {
+            color: #475569;
+        }
+        .bank-details-ref {
+            font-size: 8px;
+            color: #475569;
+            margin: 4px 0 0;
+        }
+        .warranty-box {
+            margin-top: 13px;
+            page-break-inside: avoid;
+        }
+        .warranty-title {
+            font-size: 10px;
+            font-weight: bold;
+            color: #0f172a;
+            margin: 0 0 2px;
+        }
+        .warranty-subtitle {
+            font-size: 8.8px;
+            font-weight: bold;
+            color: #1e293b;
+            margin: 2px 0 3px;
+        }
+        .warranty-list {
+            margin: 2px 0 6px 14px;
+            padding: 0;
+            font-size: 8.2px;
+            color: #475569;
+            line-height: 1.38;
+        }
+        .warranty-list li {
+            margin-bottom: 1.5px;
+        }
+        .warranty-ack {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 5px;
+        }
+        .warranty-statement {
+            font-size: 8.2px;
+            color: #334155;
+            margin: 0;
+            line-height: 1.4;
+        }
+        .sig-line {
+            border-bottom: 1px solid #94a3b8;
+            height: 18px;
+            margin-bottom: 2px;
+        }
+        .sig-label {
+            font-size: 7.5px;
             color: #64748b;
             text-align: center;
+        }
+        .footer {
+            margin-top: 14px;
+            border-top: 1px solid #e2e8f0;
+            padding-top: 9px;
+            text-align: left;
+            page-break-inside: avoid;
+        }
+        .footer-thanks {
+            font-size: 9.5px;
+            font-weight: bold;
+            color: #0b7a67;
+            margin: 0 0 2px;
+        }
+        .footer-note {
+            font-size: 8px;
+            color: #64748b;
+            margin: 0;
         }
     </style>
 </head>
 <body>
     @php
         $companyAddress = $company->formattedAddress();
-        $companyContacts = $company->contactSummary();
+        $contactParts = array_filter([
+            $company->phone ? trim((string) $company->phone) : '',
+            $company->email ? trim((string) $company->email) : '',
+            $company->website ? trim((string) $company->website) : '',
+        ], fn (string $v): bool => $v !== '');
+        $companyContacts = implode(' | ', $contactParts);
         $issuedAt = ($issuedAt ?? $report->billing_document_generated_at ?? $report->submitted_at ?? now($tz))->timezone($tz);
+
+        $termsRaw = trim((string) ($terms ?? ''));
+        $termsLines = $termsRaw !== '' ? preg_split('/\r\n|\r|\n/', $termsRaw) : [];
+        $termsHeading = '';
+        $termsBody = '';
+        if (! empty($termsLines)) {
+            $termsHeading = trim((string) array_shift($termsLines));
+            $termsBody = trim(implode("\n", $termsLines));
+        } elseif ($documentType === 'invoice') {
+            $termsHeading = 'Payment due within 7 days';
+            $termsBody = "Use {$documentNumber} as the reference on all bank transfers and receipts.";
+        }
+        $needsReferenceNote = $documentType === 'invoice'
+            && $termsRaw !== ''
+            && ! str_contains($termsRaw, (string) $documentNumber);
+
+        $rowIndex = 0;
+        $hasItems = $report->materials->isNotEmpty() || $report->expenses->isNotEmpty();
+
+        $worksiteParts = array_filter([
+            $worksite?->site_name,
+            $worksite?->site_code,
+            $worksite?->contact_number,
+        ]);
+        $locationParts = array_filter([
+            $worksite?->address_line_1,
+            $worksite?->town?->name,
+            $worksite?->district?->name ? $worksite->district->name.' District' : null,
+        ]);
     @endphp
 
-    {{-- Header with Company Details + Document Metadata --}}
+    {{-- Minimalist Header --}}
     <div class="header">
         <table class="header-table">
             <tr>
                 @if (! empty($companyLogoDataUri))
-                    <td style="width: 128px;">
+                    <td style="width: 68px; padding-right: 10px; vertical-align: middle;">
                         <img src="{{ $companyLogoDataUri }}" alt="{{ $company->company_name }}" class="company-logo">
                     </td>
                 @endif
-                <td>
+                <td style="padding-right: 12px;">
                     <p class="company-name">{{ $company->company_name }}</p>
                     @if ($company->tagline)
                         <p class="company-tagline">{{ $company->tagline }}</p>
@@ -213,176 +477,188 @@
                     @if ($companyContacts !== '')
                         <p class="company-meta">{{ $companyContacts }}</p>
                     @endif
-                    @if ($company->registration_number)
-                        <p class="company-meta">Business Reg. No: {{ $company->registration_number }}</p>
-                    @endif
                 </td>
-                <td class="doc-box" style="width: 210px;">
+                <td class="doc-box" style="width: 185px;">
                     <p class="doc-type">{{ $documentLabel }}</p>
                     <p class="doc-number">{{ $documentNumber }}</p>
-                    <p class="doc-meta">Issued: {{ $issuedAt->format('d M Y, h:i A') }} ({{ $tz }})</p>
-                    <p class="doc-meta">Report Ref: {{ $report->report_number }}</p>
-                    @if ($complaint)
-                        <p class="doc-meta">Complaint Ref: {{ $complaint->complaint_number }}</p>
-                    @endif
-                    @if ($visit)
-                        <p class="doc-meta">Visit Ref: {{ $visit->visit_number }}</p>
+                    <p class="doc-meta-strong">Issued {{ $issuedAt->format('d M Y, h:i A') }}</p>
+                    @if ($company->registration_number)
+                        <p class="doc-meta">Business Reg. No. {{ $company->registration_number }}</p>
                     @endif
                 </td>
             </tr>
         </table>
     </div>
 
-    {{-- Customer, Worksite & Date/Time Header Grid --}}
+    {{-- Borderless 2-Column Metadata --}}
     <table class="meta-grid">
         <tr>
-            <td>
-                <span class="label">Bill To — Customer &amp; Worksite</span>
-                <span class="value">{{ $customer?->user?->name ?? 'N/A' }}@if ($customer?->customer_code) ({{ $customer->customer_code }})@endif</span><br>
+            <td style="width: 52%; padding-right: 16px;">
+                <p class="eyebrow">Bill To</p>
+                <p class="meta-title">
+                    {{ $customer?->user?->name ?? 'N/A' }}@if ($customer?->customer_code)<span class="sep">/</span>{{ $customer->customer_code }}@endif
+                </p>
                 @if ($customer?->user?->phone || $customer?->user?->email)
-                    <span class="subvalue">
-                        @if ($customer?->user?->phone)Tel: {{ $customer->user->phone }}@endif
-                        @if ($customer?->user?->phone && $customer?->user?->email) &middot; @endif
+                    <p class="meta-line">
+                        @if ($customer?->user?->phone){{ $customer->user->phone }}@endif
+                        @if ($customer?->user?->phone && $customer?->user?->email)<span class="sep">/</span>@endif
                         @if ($customer?->user?->email){{ $customer->user->email }}@endif
-                    </span><br>
+                    </p>
                 @endif
-                <span class="subvalue"><strong>Worksite:</strong> {{ $worksite?->site_name ?? '—' }}@if ($worksite?->site_code) ({{ $worksite->site_code }})@endif</span><br>
-                <span class="subvalue">
-                    {{ $worksite?->address_line_1 ?? '' }}@if ($worksite?->district?->name || $worksite?->town?->name), {{ trim(($worksite?->town?->name ?? '').' '.($worksite?->district?->name ?? '')) }}@endif
-                </span><br>
-                @if ($worksite?->contact_number)
-                    <span class="subvalue">Site Contact: {{ $worksite->contact_number }}</span>
+                @if (! empty($worksiteParts))
+                    <p class="meta-line">{{ implode(' / ', $worksiteParts) }}</p>
+                @endif
+                @if (! empty($locationParts))
+                    <p class="meta-line">{{ implode(', ', $locationParts) }}</p>
                 @endif
             </td>
-            <td>
-                <span class="label">Job &amp; Date / Time Details</span>
-                <span class="value">{{ $complaint?->title ?? 'Field Maintenance Service' }}</span><br>
-                <span class="subvalue"><strong>Technician:</strong> {{ $report->technician_name_snapshot }}@if ($technician?->employee_code) ({{ $technician->employee_code }})@endif</span><br>
-                <span class="subvalue"><strong>Visit Date:</strong> {{ $visit?->scheduled_start_at?->timezone($tz)->format('d M Y') ?? $issuedAt->format('d M Y') }}</span><br>
-                <span class="subvalue">
-                    <strong>Arrived:</strong> {{ $visit?->arrived_at?->timezone($tz)->format('h:i A') ?? '—' }} &middot;
-                    <strong>Started:</strong> {{ $visit?->started_at?->timezone($tz)->format('h:i A') ?? '—' }} &middot;
-                    <strong>Completed:</strong> {{ $visit?->completed_at?->timezone($tz)->format('h:i A') ?? '—' }}
-                </span><br>
-                <span class="subvalue"><strong>Document Date:</strong> {{ $issuedAt->format('d M Y, h:i A') }} ({{ $tz }})</span>
+            <td style="width: 48%;">
+                <p class="eyebrow">
+                    Service Visit
+                    @if ($visit?->visit_number)<span class="sep">/</span>{{ $visit->visit_number }}@endif
+                </p>
+                <p class="meta-title">
+                    {{ $report->technician_name_snapshot }}@if ($technician?->employee_code)<span class="sep">/</span>{{ $technician->employee_code }}@endif
+                </p>
+                <p class="meta-line">
+                    Visit date <strong>{{ $visit?->scheduled_start_at?->timezone($tz)->format('d M Y') ?? $issuedAt->format('d M Y') }}</strong>
+                </p>
+                <p class="meta-line">
+                    Arrived <strong>{{ $visit?->arrived_at?->timezone($tz)->format('h:i A') ?? '—' }}</strong>
+                    <span class="sep">/</span>
+                    Started <strong>{{ $visit?->started_at?->timezone($tz)->format('h:i A') ?? '—' }}</strong>
+                </p>
+                <p class="meta-line">
+                    Completed <strong>{{ $visit?->completed_at?->timezone($tz)->format('h:i A') ?? '—' }}</strong>
+                </p>
+                <p class="meta-line">Report <strong>{{ $report->report_number }}</strong></p>
+                @if ($complaint)
+                    <p class="meta-line">Complaint <strong>{{ $complaint->complaint_number }}</strong></p>
+                @endif
             </td>
         </tr>
     </table>
 
-    {{-- Used Materials Table --}}
-    <div class="section">
-        <div class="section-title">Used Materials ({{ $report->materials->count() }})</div>
-        <table class="items-table">
-            <thead>
-                <tr>
-                    <th style="width: 30px;" class="text-center">#</th>
-                    <th>Material / Component</th>
-                    <th style="width: 85px;">Part Code</th>
-                    <th style="width: 80px;" class="text-center">Qty &amp; Unit</th>
-                    <th style="width: 95px;" class="text-right">Unit Price ({{ $currency }})</th>
-                    <th style="width: 100px;" class="text-right">Total ({{ $currency }})</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse ($report->materials as $index => $material)
+    {{-- Combined Materials & Services Table --}}
+    <table class="section-bar">
+        <tr>
+            <td><div class="section-heading">Materials &amp; services</div></td>
+            <td class="currency-note">Amounts in {{ $currency }}</td>
+        </tr>
+    </table>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th style="width: 39%;">Description</th>
+                <th style="width: 18%;">Part code</th>
+                <th style="width: 15%;" class="text-right">Quantity</th>
+                <th style="width: 13%;" class="text-right">Unit price</th>
+                <th style="width: 15%;" class="text-right">Amount</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if ($hasItems)
+                @foreach ($report->materials as $material)
                     @php
                         $unitCost = (float) ($material->unit_cost ?? 0);
                         $lineTotal = round((float) $material->quantity * $unitCost, 2);
                     @endphp
-                    <tr>
-                        <td class="text-center">{{ $index + 1 }}</td>
+                    <tr class="{{ $rowIndex % 2 === 1 ? 'row-alt' : '' }}">
                         <td>
                             <strong>{{ $material->material_name }}</strong>
                             @if ($material->notes)
-                                <br><span style="color: #64748b; font-size: 9px;">{{ $material->notes }}</span>
+                                <span class="item-note">{{ $material->notes }}</span>
                             @endif
                         </td>
-                        <td>{{ $material->part_code ?: '—' }}</td>
-                        <td class="text-center">{{ number_format((float) $material->quantity, 2) }} {{ $material->unit }}</td>
-                        <td class="text-right">{{ number_format($unitCost, 2) }}</td>
-                        <td class="text-right">{{ number_format($lineTotal, 2) }}</td>
+                        <td class="muted">{{ $material->part_code ?: '-' }}</td>
+                        <td class="text-right muted">{{ number_format((float) $material->quantity, 2) }} {{ $material->unit }}</td>
+                        <td class="text-right muted">{{ number_format($unitCost, 2) }}</td>
+                        <td class="text-right"><strong>{{ number_format($lineTotal, 2) }}</strong></td>
                     </tr>
-                @empty
-                    <tr>
-                        <td colspan="6" class="text-center" style="color: #64748b; padding: 10px;">No materials recorded for this job.</td>
-                    </tr>
-                @endforelse
-                <tr class="subtotal-row">
-                    <td colspan="5" class="text-right">Materials Subtotal ({{ $currency }})</td>
-                    <td class="text-right">{{ number_format($materialsTotal, 2) }}</td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
+                    @php $rowIndex++; @endphp
+                @endforeach
 
-    {{-- Other Expenses Table --}}
-    <div class="section">
-        <div class="section-title">Other Expenses &amp; Service Charges ({{ $report->expenses->count() }})</div>
-        <table class="items-table">
-            <thead>
+                @foreach ($report->expenses as $expense)
+                    <tr class="{{ $rowIndex % 2 === 1 ? 'row-alt' : '' }}">
+                        <td>
+                            <strong>{{ $expense->expense_name }}</strong>
+                            @if ($expense->notes)
+                                <span class="item-note">{{ $expense->notes }}</span>
+                            @endif
+                        </td>
+                        <td class="muted">-</td>
+                        <td class="text-right muted">-</td>
+                        <td class="text-right muted">-</td>
+                        <td class="text-right"><strong>{{ number_format((float) $expense->price, 2) }}</strong></td>
+                    </tr>
+                    @php $rowIndex++; @endphp
+                @endforeach
+            @else
                 <tr>
-                    <th style="width: 30px;" class="text-center">#</th>
-                    <th>Expense Name</th>
-                    <th>Notes / Remarks</th>
-                    <th style="width: 110px;" class="text-right">Price ({{ $currency }})</th>
+                    <td colspan="5" class="muted text-center" style="padding: 12px 8px;">No materials or service charges recorded for this job.</td>
                 </tr>
-            </thead>
-            <tbody>
-                @forelse ($report->expenses as $index => $expense)
-                    <tr>
-                        <td class="text-center">{{ $index + 1 }}</td>
-                        <td><strong>{{ $expense->expense_name }}</strong></td>
-                        <td>{{ $expense->notes ?: '—' }}</td>
-                        <td class="text-right">{{ number_format((float) $expense->price, 2) }}</td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="4" class="text-center" style="color: #64748b; padding: 10px;">No additional expenses recorded for this job.</td>
-                    </tr>
-                @endforelse
-                <tr class="subtotal-row">
-                    <td colspan="3" class="text-right">Other Expenses Subtotal ({{ $currency }})</td>
-                    <td class="text-right">{{ number_format($expensesTotal, 2) }}</td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
+            @endif
+        </tbody>
+    </table>
 
-    {{-- Grand Total & Terms --}}
-    <table class="totals-wrapper">
+    {{-- Terms & Totals Block --}}
+    <table class="summary-grid">
         <tr>
-            <td class="spacer">
-                @if ($terms)
-                    <div class="terms-box"><strong>{{ $documentLabel }} Terms &amp; Notes:</strong>
-{{ $terms }}</div>
+            <td style="width: 52%; padding-right: 18px;">
+                @if ($termsHeading !== '')
+                    <p class="terms-heading">{{ $termsHeading }}</p>
+                @endif
+                @if ($termsBody !== '')
+                    <p class="terms-body">{{ $termsBody }}</p>
+                @endif
+                @if ($needsReferenceNote)
+                    <p class="terms-body" style="margin-top: 3px;">Use {{ $documentNumber }} as the reference on all bank transfers and receipts.</p>
                 @endif
             </td>
-            <td style="vertical-align: top;">
+            <td style="width: 48%;">
                 <table class="totals-table">
                     <tr>
-                        <td>Materials Subtotal</td>
-                        <td class="text-right">{{ $currency }} {{ number_format($materialsTotal, 2) }}</td>
+                        <td>Materials subtotal</td>
+                        <td class="text-right"><strong>{{ number_format($materialsTotal, 2) }}</strong></td>
                     </tr>
                     <tr>
-                        <td>Other Expenses Subtotal</td>
-                        <td class="text-right">{{ $currency }} {{ number_format($expensesTotal, 2) }}</td>
+                        <td>Service subtotal</td>
+                        <td class="text-right"><strong>{{ number_format($expensesTotal, 2) }}</strong></td>
                     </tr>
-                    <tr class="grand-total">
-                        <td>GRAND TOTAL</td>
-                        <td class="text-right">{{ $currency }} {{ number_format($grandTotal, 2) }}</td>
+                    <tr class="total-row {{ $documentType === 'invoice' ? 'invoice-total-highlight' : '' }}">
+                        <td class="total-label">{{ $documentType === 'invoice' ? 'INVOICE TOTAL' : 'GRAND TOTAL' }}</td>
+                        <td class="text-right total-value">{{ $currency }} {{ number_format($grandTotal, 2) }}</td>
                     </tr>
                 </table>
             </td>
         </tr>
     </table>
 
+    {{-- Invoice Payment History & Total Due Banner --}}
+    @if ($documentType === 'invoice' && ! empty($paymentHistory))
+        @include('reports.partials.invoice-payment-history-pdf')
+    @endif
+
+    {{-- Default Company Bank Details (Invoices Only) --}}
+    @if ($documentType === 'invoice')
+        @include('reports.partials.invoice-bank-details-pdf')
+    @endif
+
+    {{-- Invoice Warranty & Responsibility Statement --}}
+    @if ($documentType === 'invoice')
+        @include('reports.partials.invoice-warranty-pdf')
+    @endif
+
+    {{-- Minimalist Footer --}}
     <div class="footer">
-        Thank you for choosing {{ $company->company_name }}. Generated on {{ now($tz)->format('d M Y, h:i A') }} ({{ $tz }}).
-        @if ($documentType === 'quotation')
-            This is a system-generated quotation and not a tax invoice.
-        @else
-            This is a system-generated invoice issued for completed field maintenance services.
-        @endif
+        <p class="footer-thanks">Thank you for choosing {{ $company->company_name }}.</p>
+        <p class="footer-note">
+            @if ($documentType === 'quotation')
+                This is a system-generated quotation and not a tax invoice. All times are in {{ $tz }}.
+            @else
+                System-generated invoice for completed field maintenance services. All times are in {{ $tz }}.
+            @endif
+        </p>
     </div>
 </body>
 </html>

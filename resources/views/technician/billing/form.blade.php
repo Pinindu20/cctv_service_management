@@ -86,8 +86,11 @@
             catalogExpenses: @js($catalogExpenses),
             materials: @js(array_values($initialMaterials)),
             expenses: @js(array_values($initialExpenses)),
+            nextUid: 1,
             currency: @js($currency),
             init() {
+                this.materials = this.materials.map(r => ({ ...r, _uid: r._uid ?? this.nextUid++ }));
+                this.expenses = this.expenses.map(r => ({ ...r, _uid: r._uid ?? this.nextUid++ }));
                 if (this.materials.length === 0 && this.expenses.length === 0) {
                     this.addMaterial();
                 }
@@ -103,7 +106,8 @@
                 if (!valid) this.worksiteId = '';
             },
             addMaterial() {
-                this.materials.push({
+                this.materials.unshift({
+                    _uid: this.nextUid++,
                     material_id: '',
                     material_name: '',
                     part_code: '',
@@ -127,7 +131,8 @@
                 row.save_to_catalog = false;
             },
             addExpense() {
-                this.expenses.push({
+                this.expenses.unshift({
+                    _uid: this.nextUid++,
                     expense_id: '',
                     expense_name: '',
                     price: 0,
@@ -352,7 +357,7 @@
                     <p class="text-sm text-slate-500">No materials added yet. Click &ldquo;Add Material&rdquo; or add service charges below.</p>
                 </template>
 
-                <template x-for="(row, index) in materials" :key="index">
+                <template x-for="(row, index) in materials" :key="row._uid">
                     <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-3">
                         <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                             <div class="md:col-span-4">
@@ -473,7 +478,7 @@
                     <p class="text-sm text-slate-500">No service charges or expenses added.</p>
                 </template>
 
-                <template x-for="(row, index) in expenses" :key="index">
+                <template x-for="(row, index) in expenses" :key="row._uid">
                     <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
                         <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                             <div class="md:col-span-4">

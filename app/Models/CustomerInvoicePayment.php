@@ -10,6 +10,7 @@ class CustomerInvoicePayment extends Model
     protected $fillable = [
         'customer_invoice_id',
         'customer_id',
+        'settlement_batch_id',
         'amount',
         'paid_at',
         'notes',

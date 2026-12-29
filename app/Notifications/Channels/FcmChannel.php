@@ -19,6 +19,11 @@ class FcmChannel
 
         $tokens = $notifiable->deviceTokens()->active()->get();
         if ($tokens->isEmpty()) {
+            Log::channel('notifications')->debug('FCM skipped; user has no active device tokens.', [
+                'user_id' => $notifiable->id ?? null,
+                'notification' => $notification::class,
+            ]);
+
             return;
         }
 
@@ -65,6 +70,15 @@ class FcmChannel
         array $payload
     ): void {
         try {
+            $data = [];
+            foreach ($payload['data'] ?? [] as $key => $value) {
+                if ($value !== null && is_scalar($value)) {
+                    $data[(string) $key] = (string) $value;
+                }
+            }
+            $data['title'] ??= (string) $payload['title'];
+            $data['body'] ??= (string) $payload['body'];
+
             $response = Http::withToken($accessToken)
                 ->timeout(8)
                 ->post($endpoint, [
@@ -74,12 +88,37 @@ class FcmChannel
                             'title' => $payload['title'],
                             'body' => $payload['body'],
                         ],
-                        'data' => $payload['data'] ?? [],
+                        'data' => $data,
+                        'android' => [
+                            'priority' => 'HIGH',
+                            'notification' => [
+                                'channel_id' => 'cctv_service_alerts',
+                                'sound' => 'default',
+                                'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
+                            ],
+                        ],
+                        'apns' => [
+                            'headers' => [
+                                'apns-priority' => '10',
+                            ],
+                            'payload' => [
+                                'aps' => [
+                                    'sound' => 'default',
+                                ],
+                            ],
+                        ],
                     ],
                 ]);
 
             if ($response->successful()) {
                 $deviceToken->update(['last_used_at' => now(config('app.timezone', 'Asia/Colombo'))]);
+
+                Log::channel('notifications')->info('FCM push delivered.', [
+                    'device_token_id' => $deviceToken->id,
+                    'user_id' => $deviceToken->user_id,
+                    'event_type' => $payload['data']['event_type'] ?? null,
+                    'message_name' => $response->json('name'),
+                ]);
 
                 return;
             }
@@ -107,6 +146,7 @@ class FcmChannel
                 Log::channel('notifications')->warning('FCM dispatch failed.', [
                     'device_token_id' => $deviceToken->id,
                     'status' => $response->status(),
+                    'response' => substr($response->body(), 0, 500),
                 ]);
             }
         } catch (Throwable $e) {
@@ -119,8 +159,13 @@ class FcmChannel
 
     private function resolveAccessToken(): ?string
     {
-        $credentialsPath = (string) config('services.fcm.credentials_path', '');
-        if ($credentialsPath === '' || ! is_file($credentialsPath)) {
+        $configuredPath = trim((string) config('services.fcm.credentials_path', ''));
+        if ($configuredPath === '') {
+            return null;
+        }
+
+        $credentialsPath = is_file($configuredPath) ? $configuredPath : base_path($configuredPath);
+        if (! is_file($credentialsPath)) {
             return null;
         }
 
@@ -161,6 +206,11 @@ class FcmChannel
             );
 
             if (! $tokenResponse->successful()) {
+                Log::channel('notifications')->warning('FCM OAuth token exchange failed.', [
+                    'status' => $tokenResponse->status(),
+                    'response' => substr($tokenResponse->body(), 0, 500),
+                ]);
+
                 return null;
             }
 

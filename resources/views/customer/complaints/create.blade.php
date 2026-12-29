@@ -138,8 +138,9 @@
                     <x-ui.select
                         label="Priority Level"
                         name="priority_id"
-                        :options="$priorities->mapWithKeys(fn ($p) => [$p->id => ($p->name.' (Resolution SLA: '.$p->sla_resolution_hours.'h)')])->all()"
-                        :selected="old('priority_id', $priorities->firstWhere('code', 'normal')?->id ?? $priorities->first()?->id)"
+                        :options="$priorities->mapWithKeys(fn ($p) => [$p->id => ($p->name.' (SLA: '.$p->sla_resolution_hours.'h)')])->all()"
+                        :selected="old('priority_id', $defaultPriorityId)"
+                        :placeholder="null"
                         required
                     />
 
@@ -153,11 +154,10 @@
                 </div>
 
                 <x-ui.textarea
-                    label="Detailed Description"
+                    label="Detailed Description (Optional)"
                     name="description"
                     rows="4"
                     placeholder="Describe symptoms, error lights, NVR channel numbers, affected Wi-Fi areas, or access hours..."
-                    required
                 >{{ old('description') }}</x-ui.textarea>
 
                 <div class="space-y-1.5">

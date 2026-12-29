@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Exceptions\DomainException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Maintenance\UpdateBillingItemsRequest;
 use App\Http\Resources\V1\ServiceReportResource;
@@ -56,7 +57,11 @@ class ReportController extends Controller
             'type' => ['required', 'string', 'in:quotation,invoice'],
         ]);
 
-        $updated = $this->maintenanceService->generateBillingDocument($report, $validated['type'], $request->user());
+        try {
+            $updated = $this->maintenanceService->generateBillingDocument($report, $validated['type'], $request->user());
+        } catch (DomainException $e) {
+            return $this->errorResponse($e->getMessage(), $e->errorCode, $e->statusCode);
+        }
         $updated->load([
             'serviceVisit.worksite.district',
             'serviceVisit.worksite.town',

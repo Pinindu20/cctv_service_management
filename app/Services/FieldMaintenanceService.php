@@ -592,6 +592,14 @@ class FieldMaintenanceService
             $now = now($tz);
             $updates = [];
 
+            if ($normalized === 'quotation' && $locked->hasInvoice() && ! $locked->hasQuotation()) {
+                throw new DomainException(
+                    'Cannot create a quotation after an invoice has already been generated.',
+                    'QUOTATION_BLOCKED_AFTER_INVOICE',
+                    422
+                );
+            }
+
             if ($normalized === 'quotation' && ! $locked->hasQuotation()) {
                 $quotationNumber = $this->codeGenerator->nextQuotationCode();
                 $updates['quotation_number'] = $quotationNumber;
@@ -828,6 +836,19 @@ class FieldMaintenanceService
 
             $rawDocType = strtolower(trim((string) ($data['billing_document_type'] ?? '')));
             $billingDocumentType = in_array($rawDocType, ['quotation', 'invoice'], true) ? $rawDocType : null;
+
+            if ($billingDocumentType !== null) {
+                $hasMaterials = ServiceReportMaterial::query()->where('service_visit_id', $lockedVisit->id)->exists();
+                $hasExpenses = ServiceReportExpense::query()->where('service_visit_id', $lockedVisit->id)->exists();
+                if (! $hasMaterials && ! $hasExpenses) {
+                    throw new DomainException(
+                        'Add at least one material or expense before generating a quotation or invoice.',
+                        'BILLING_ITEMS_REQUIRED',
+                        422
+                    );
+                }
+            }
+
             $billingDocumentNumber = match ($billingDocumentType) {
                 'quotation' => $this->codeGenerator->nextQuotationCode(),
                 'invoice' => $this->codeGenerator->nextInvoiceCode(),

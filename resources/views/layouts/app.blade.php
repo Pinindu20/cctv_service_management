@@ -26,6 +26,7 @@
         str_ends_with($routeName, '.dashboard') => 'dashboard',
         str_contains($routeName, '.complaints.') => 'complaints',
         str_contains($routeName, '.appointments.') => 'appointments',
+        str_contains($routeName, '.billing.') => 'billing',
         str_contains($routeName, '.visits.') => 'visits',
         str_contains($routeName, '.reports.') => 'reports',
         str_contains($routeName, '.users.') => 'users',
@@ -232,6 +233,7 @@
                             ['label' => 'Submit Complaint', 'icon' => 'plus-circle', 'href' => route('customer.complaints.create'), 'active' => request()->routeIs('customer.complaints.create')],
                             ['label' => 'Complaint History', 'icon' => 'ticket', 'href' => route('customer.complaints.index'), 'active' => request()->routeIs('customer.complaints.*') && ! request()->routeIs('customer.complaints.create')],
                             ['label' => 'Appointment History', 'icon' => 'calendar-clock', 'href' => route('customer.appointments.index'), 'active' => request()->routeIs('customer.appointments.*')],
+                            ['label' => 'Billing', 'icon' => 'receipt', 'href' => route('customer.billing.index'), 'active' => request()->routeIs('customer.billing.*')],
                             ['label' => 'Notifications', 'icon' => 'bell', 'href' => route('customer.notifications.index'), 'active' => request()->routeIs('customer.notifications.*'), 'is_notifications' => true, 'badge' => $unreadNotificationCount],
                             ['label' => 'Feedback', 'icon' => 'message-square-heart', 'href' => route('customer.feedback.index'), 'active' => request()->routeIs('customer.feedback.*')],
                         ];

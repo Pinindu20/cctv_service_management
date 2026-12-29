@@ -27,6 +27,7 @@ use App\Http\Controllers\Web\Auth\CustomerRegistrationController;
 use App\Http\Controllers\Web\Auth\PasswordResetController;
 use App\Http\Controllers\Web\Auth\TechnicianRegistrationController;
 use App\Http\Controllers\Web\Customer\AppointmentProposalController as CustomerAppointmentProposalController;
+use App\Http\Controllers\Web\Customer\BillingController as CustomerBillingController;
 use App\Http\Controllers\Web\Customer\ComplaintController as CustomerComplaintController;
 use App\Http\Controllers\Web\Customer\DashboardController as CustomerDashboardController;
 use App\Http\Controllers\Web\Customer\PortalController as CustomerPortalController;
@@ -115,6 +116,8 @@ Route::prefix('admin')
         // Customer Management
         Route::resource('customers', AdminCustomerController::class)->except(['destroy']);
         Route::get('/customers/{customer}/outstanding', [AdminCustomerOutstandingController::class, 'show'])->name('customers.outstanding');
+        Route::post('/customers/{customer}/outstanding/settle', [AdminCustomerOutstandingController::class, 'settleOutstanding'])->name('customers.outstanding.settle');
+        Route::post('/customers/{customer}/outstanding/existing/payments', [AdminCustomerOutstandingController::class, 'recordExistingPayment'])->name('customers.existing-outstanding.pay');
         Route::post('/customers/{customer}/invoices/{invoice}/payments', [AdminCustomerOutstandingController::class, 'recordPayment'])->name('customers.invoices.pay');
         Route::get('/customers/{customer}/invoices/{invoice}/preview', [AdminCustomerOutstandingController::class, 'previewInvoice'])->name('customers.invoices.preview');
         Route::get('/customers/{customer}/invoices/{invoice}/download', [AdminCustomerOutstandingController::class, 'downloadInvoice'])->name('customers.invoices.download');
@@ -185,6 +188,10 @@ Route::prefix('admin')
         // Company Details & Settings
         Route::get('/company-details', [AdminCompanyDetailController::class, 'edit'])->name('company.edit');
         Route::put('/company-details', [AdminCompanyDetailController::class, 'update'])->name('company.update');
+        Route::post('/company-details/bank-details', [AdminCompanyDetailController::class, 'storeBankDetail'])->name('company.bank-details.store');
+        Route::put('/company-details/bank-details/{bankDetail}', [AdminCompanyDetailController::class, 'updateBankDetail'])->name('company.bank-details.update');
+        Route::patch('/company-details/bank-details/{bankDetail}/default', [AdminCompanyDetailController::class, 'setDefaultBankDetail'])->name('company.bank-details.default');
+        Route::delete('/company-details/bank-details/{bankDetail}', [AdminCompanyDetailController::class, 'destroyBankDetail'])->name('company.bank-details.destroy');
 
         // Complaint Management
         Route::get('/complaints', [AdminComplaintController::class, 'index'])->name('complaints.index');
@@ -270,6 +277,16 @@ Route::prefix('customer')
         Route::get('/appointments', [CustomerPortalController::class, 'appointments'])->name('appointments.index');
         Route::post('/proposals/{proposal}/accept', [CustomerAppointmentProposalController::class, 'accept'])->name('proposals.accept');
         Route::post('/proposals/{proposal}/reject', [CustomerAppointmentProposalController::class, 'reject'])->name('proposals.reject');
+
+        // Customer Billing (Invoices, Quotations & Existing Payments)
+        Route::get('/billing', [CustomerBillingController::class, 'index'])->name('billing.index');
+        Route::get('/billing/invoices/{invoice}/preview', [CustomerBillingController::class, 'previewInvoice'])->name('billing.invoices.preview');
+        Route::get('/billing/invoices/{invoice}/download', [CustomerBillingController::class, 'downloadInvoice'])->name('billing.invoices.download');
+        Route::get('/billing/quotations/service-reports/{report}/preview', [CustomerBillingController::class, 'previewServiceReportQuotation'])->name('billing.quotations.service-report.preview');
+        Route::get('/billing/quotations/service-reports/{report}/download', [CustomerBillingController::class, 'downloadServiceReportQuotation'])->name('billing.quotations.service-report.download');
+        Route::get('/billing/quotations/direct/{document}/preview', [CustomerBillingController::class, 'previewDirectQuotation'])->name('billing.quotations.direct.preview');
+        Route::get('/billing/quotations/direct/{document}/download', [CustomerBillingController::class, 'downloadDirectQuotation'])->name('billing.quotations.direct.download');
+
         Route::get('/notifications', [CustomerPortalController::class, 'notifications'])->name('notifications.index');
         Route::patch('/notifications/{notificationId}/read', [CustomerPortalController::class, 'markNotificationRead'])->name('notifications.read');
         Route::post('/notifications/read-all', [CustomerPortalController::class, 'markAllNotificationsRead'])->name('notifications.read-all');
@@ -341,6 +358,8 @@ Route::prefix('technician')
             // Customer Management & Outstanding (full Admin Customers module access)
             Route::resource('customers', TechnicianCustomerController::class)->except(['destroy']);
             Route::get('/customers/{customer}/outstanding', [TechnicianCustomerOutstandingController::class, 'show'])->name('customers.outstanding');
+            Route::post('/customers/{customer}/outstanding/settle', [TechnicianCustomerOutstandingController::class, 'settleOutstanding'])->name('customers.outstanding.settle');
+            Route::post('/customers/{customer}/outstanding/existing/payments', [TechnicianCustomerOutstandingController::class, 'recordExistingPayment'])->name('customers.existing-outstanding.pay');
             Route::post('/customers/{customer}/invoices/{invoice}/payments', [TechnicianCustomerOutstandingController::class, 'recordPayment'])->name('customers.invoices.pay');
             Route::get('/customers/{customer}/invoices/{invoice}/preview', [TechnicianCustomerOutstandingController::class, 'previewInvoice'])->name('customers.invoices.preview');
             Route::get('/customers/{customer}/invoices/{invoice}/download', [TechnicianCustomerOutstandingController::class, 'downloadInvoice'])->name('customers.invoices.download');

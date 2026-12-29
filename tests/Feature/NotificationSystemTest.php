@@ -135,6 +135,16 @@ class NotificationSystemTest extends TestCase
             $this->assertSame(1, $user->notifications()->count());
             Http::assertSentCount(2);
 
+            // Verify FCM HTTP v1 payload includes Android HIGH priority channel and APNs sound
+            Http::assertSent(function ($request): bool {
+                $msg = $request['message'] ?? [];
+
+                return ($msg['android']['priority'] ?? null) === 'HIGH'
+                    && ($msg['android']['notification']['channel_id'] ?? null) === 'cctv_service_alerts'
+                    && ($msg['apns']['payload']['aps']['sound'] ?? null) === 'default'
+                    && ($msg['data']['title'] ?? null) === 'Ticket Logged';
+            });
+
             // Dispatch a second unique alert -> only remaining active Android token should be pushed
             $dispatcher->sendToUser(
                 $user,
@@ -170,6 +180,50 @@ class NotificationSystemTest extends TestCase
 
             $this->assertDatabaseMissing('device_tokens', ['token' => 'fcm-token-android-valid-123456']);
             $this->assertSame(0, DeviceToken::query()->active()->where('user_id', $user->id)->count());
+
+            // Verify ComplaintActivityNotification also dispatches via FcmChannel
+            $district = District::query()->firstOrFail();
+            $town = $district->towns()->firstOrFail();
+            $category = ComplaintCategory::query()->firstOrFail();
+            $serviceType = ComplaintServiceType::query()->where('category_id', $category->id)->firstOrFail();
+            $priority = ComplaintPriority::query()->firstOrFail();
+            $customer = Customer::query()->create(['user_id' => $user->id, 'customer_code' => 'CUS-FCM-01']);
+            $worksite = CustomerWorksite::query()->create([
+                'customer_id' => $customer->id,
+                'district_id' => $district->id,
+                'town_id' => $town->id,
+                'site_code' => 'SITE-FCM-01',
+                'site_name' => 'FCM Test Site',
+                'address_line_1' => '1 Test Rd',
+            ]);
+            $complaint = Complaint::query()->create([
+                'complaint_number' => 'CMP-FCM-01',
+                'customer_id' => $customer->id,
+                'worksite_id' => $worksite->id,
+                'reported_by_user_id' => $user->id,
+                'category_id' => $category->id,
+                'service_type_id' => $serviceType->id,
+                'priority_id' => $priority->id,
+                'title' => 'FCM Complaint',
+                'description' => 'Testing FCM push for ComplaintActivityNotification.',
+                'current_status' => \App\Enums\ComplaintStatus::PendingAssignment,
+            ]);
+
+            $this->postJson('/api/v1/notifications/devices', [
+                'token' => 'fcm-token-complaint-activity-999',
+                'platform' => 'android',
+            ])->assertCreated();
+
+            $user->notify(new \App\Notifications\ComplaintActivityNotification(
+                $complaint,
+                'Complaint Updated',
+                'Status changed.',
+                'complaint_updated'
+            ));
+
+            Http::assertSent(fn ($request): bool => ($request['message']['token'] ?? null) === 'fcm-token-complaint-activity-999'
+                && ($request['message']['notification']['title'] ?? null) === 'Complaint Updated'
+                && ($request['message']['data']['complaint_number'] ?? null) === 'CMP-FCM-01');
         } finally {
             @unlink($credPath);
         }

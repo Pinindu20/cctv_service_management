@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class CompanyDetail extends Model
 {
@@ -27,6 +29,16 @@ class CompanyDetail extends Model
     public function updatedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by_user_id');
+    }
+
+    public function bankDetails(): HasMany
+    {
+        return $this->hasMany(BankDetail::class);
+    }
+
+    public function defaultBankDetail(): HasOne
+    {
+        return $this->hasOne(BankDetail::class)->where('is_default', true);
     }
 
     public function formattedAddress(): string

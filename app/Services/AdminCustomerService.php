@@ -6,6 +6,7 @@ use App\Enums\ComplaintStatus;
 use App\Enums\CustomerType;
 use App\Enums\ServiceVisitStatus;
 use App\Enums\UserRole;
+use App\Exceptions\DomainException;
 use App\Models\Customer;
 use App\Models\ServiceReport;
 use App\Models\User;
@@ -37,6 +38,8 @@ class AdminCustomerService
 
             $user->syncRoles([$role]);
 
+            $opening = round(max(0.0, (float) ($data['existing_outstanding_amount'] ?? 0)), 2);
+
             return Customer::query()->create([
                 'user_id' => $user->id,
                 'customer_code' => $this->codeGenerator->nextCustomerCode(),
@@ -44,6 +47,9 @@ class AdminCustomerService
                 'company_name' => $data['company_name'] ?? null,
                 'billing_address' => $data['billing_address'] ?? null,
                 'notes' => $data['notes'] ?? null,
+                'existing_outstanding_amount' => $opening,
+                'existing_outstanding_paid' => 0.00,
+                'existing_outstanding_remaining' => $opening,
             ])->load('user');
         });
 
@@ -63,13 +69,34 @@ class AdminCustomerService
 
             $user->save();
 
-            // customer_code is strictly immutable and never updated here.
-            $customer->update([
+            $updates = [
                 'customer_type' => $data['customer_type'] ?? $customer->customer_type,
                 'company_name' => array_key_exists('company_name', $data) ? $data['company_name'] : $customer->company_name,
                 'billing_address' => array_key_exists('billing_address', $data) ? $data['billing_address'] : $customer->billing_address,
                 'notes' => array_key_exists('notes', $data) ? $data['notes'] : $customer->notes,
-            ]);
+            ];
+
+            if (array_key_exists('existing_outstanding_amount', $data)) {
+                $paid = round((float) ($customer->existing_outstanding_paid ?? 0), 2);
+                $rawAmount = $data['existing_outstanding_amount'];
+                $newAmount = ($rawAmount !== null && $rawAmount !== '')
+                    ? round((float) $rawAmount, 2)
+                    : 0.0;
+
+                if ($newAmount < $paid) {
+                    throw new DomainException(
+                        'Existing outstanding amount cannot be less than the amount already paid ('.number_format($paid, 2).').',
+                        'EXISTING_OUTSTANDING_BELOW_PAID',
+                        422
+                    );
+                }
+
+                $updates['existing_outstanding_amount'] = $newAmount;
+                $updates['existing_outstanding_remaining'] = max(0.0, round($newAmount - $paid, 2));
+            }
+
+            // customer_code is strictly immutable and never updated here.
+            $customer->update($updates);
         });
 
         return $customer->fresh(['user', 'worksites.district', 'worksites.town']);

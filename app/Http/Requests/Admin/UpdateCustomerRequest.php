@@ -21,6 +21,7 @@ class UpdateCustomerRequest extends FormRequest
         /** @var Customer $customer */
         $customer = $this->route('customer');
         $userId = $customer->user_id;
+        $minAmount = round((float) ($customer->existing_outstanding_paid ?? 0), 2);
 
         return [
             'name' => ['required', 'string', 'max:150'],
@@ -30,6 +31,18 @@ class UpdateCustomerRequest extends FormRequest
             'company_name' => ['nullable', 'string', 'max:180'],
             'billing_address' => ['nullable', 'string', 'max:500'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            'existing_outstanding_amount' => ['nullable', 'numeric', 'min:'.number_format($minAmount, 2, '.', ''), 'max:999999999.99'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        /** @var Customer|null $customer */
+        $customer = $this->route('customer');
+        $paid = number_format(round((float) ($customer?->existing_outstanding_paid ?? 0), 2), 2);
+
+        return [
+            'existing_outstanding_amount.min' => "Existing outstanding amount cannot be less than the amount already paid ({$paid}).",
         ];
     }
 }

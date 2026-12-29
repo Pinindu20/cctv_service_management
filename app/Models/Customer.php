@@ -22,6 +22,10 @@ class Customer extends Model
         'company_name',
         'billing_address',
         'notes',
+        'existing_outstanding_amount',
+        'existing_outstanding_paid',
+        'existing_outstanding_remaining',
+        'existing_outstanding_last_paid_at',
     ];
 
     protected static function booted(): void
@@ -41,7 +45,46 @@ class Customer extends Model
     {
         return [
             'customer_type' => CustomerType::class,
+            'existing_outstanding_amount' => 'decimal:2',
+            'existing_outstanding_paid' => 'decimal:2',
+            'existing_outstanding_remaining' => 'decimal:2',
+            'existing_outstanding_last_paid_at' => 'datetime',
         ];
+    }
+
+    public function existingOutstandingStatus(): string
+    {
+        $amount = round((float) ($this->existing_outstanding_amount ?? 0), 2);
+        $paid = round((float) ($this->existing_outstanding_paid ?? 0), 2);
+        $remaining = round((float) ($this->existing_outstanding_remaining ?? 0), 2);
+
+        if ($amount <= 0.0 || $remaining <= 0.0) {
+            return 'paid';
+        }
+
+        if ($paid > 0.0) {
+            return 'partial';
+        }
+
+        return 'unpaid';
+    }
+
+    public function existingOutstandingStatusLabel(): string
+    {
+        return match ($this->existingOutstandingStatus()) {
+            'paid' => 'Paid',
+            'partial' => 'Partial',
+            default => 'Unpaid',
+        };
+    }
+
+    public function existingOutstandingStatusBadgeVariant(): string
+    {
+        return match ($this->existingOutstandingStatus()) {
+            'paid' => 'success',
+            'partial' => 'amber',
+            default => 'danger',
+        };
     }
 
     public function user(): BelongsTo

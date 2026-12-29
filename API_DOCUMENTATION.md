@@ -301,12 +301,13 @@ Also available:
 - `POST /api/v1/customer/complaints` — Submit a complaint (`multipart/form-data` if uploading up to 5 files under `attachments[]`, max 10MB each; `jpg,jpeg,png,webp,pdf,mp4,mov`).
 
 **Create Complaint Request (`POST /api/v1/customer/complaints`):**
+> `description` is optional. `priority_id` is optional and defaults to `Normal` (`sla_resolution_hours: 48`). Mobile clients should call `GET /api/v1/complaint-priorities` and pre-select the entry with `is_default: true`.
 ```json
 {
   "worksite_id": 1,
   "category_id": 1,
   "service_type_id": 2,
-  "priority_id": 3,
+  "priority_id": 2,
   "asset_id": 5,
   "title": "DVR No Video Signal on Channel 4",
   "description": "Camera 4 shows black screen after yesterday's power surge.",
@@ -370,6 +371,18 @@ Submits rating (1–5) once complaint is `completed`, `resolved`, or `closed`.
   "comments": "Fast and clean installation."
 }
 ```
+
+### Customer Billing *(Invoices, Quotations & Existing Payments)*
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/customer/billing` | Full billing screen payload (`currency`, `summary` with `total_invoice_amount`, `total_paid_amount`, `total_remaining_amount`, `most_recent_payment`, `existing_outstanding`, plus separated `invoices`, `quotations`, and `existing_payments` arrays) |
+| `GET` | `/api/v1/customer/billing/invoices` | Paginated invoices list (`?search=&payment_status=&age_range=&date_from=&date_to=&per_page=`) |
+| `GET` | `/api/v1/customer/billing/invoices/{invoice}/pdf` | Download invoice PDF (service report or direct billing; owning customer only) |
+| `GET` | `/api/v1/customer/billing/quotations` | Paginated quotations list combining service report and direct billing quotations (`?search=&status=quoted|invoiced&source=service_report|direct_billing&page=&per_page=`) |
+| `GET` | `/api/v1/customer/billing/quotations/service-reports/{report}/pdf` | Download service report quotation PDF (owning customer only) |
+| `GET` | `/api/v1/customer/billing/quotations/direct/{document}/pdf` | Download direct billing quotation PDF (owning customer only) |
+| `GET` | `/api/v1/customer/billing/payments` | Paginated existing payments list (`?search=&payment_type=invoice|existing_outstanding&date_from=&date_to=&per_page=`) with `existing_outstanding` and `most_recent_payment` in `meta` |
 
 ---
 

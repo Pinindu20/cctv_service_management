@@ -26,6 +26,7 @@ class StoreCustomerRequest extends FormRequest
             'company_name' => ['nullable', 'string', 'max:180'],
             'billing_address' => ['nullable', 'string', 'max:500'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            'existing_outstanding_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999.99'],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }

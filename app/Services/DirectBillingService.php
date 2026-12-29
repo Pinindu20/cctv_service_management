@@ -267,6 +267,14 @@ class DirectBillingService
             $now = now($tz);
             $updates = [];
 
+            if ($normalized === 'quotation' && $locked->hasInvoice() && ! $locked->hasQuotation()) {
+                throw new DomainException(
+                    'Cannot create a quotation after an invoice has already been generated.',
+                    'QUOTATION_BLOCKED_AFTER_INVOICE',
+                    422
+                );
+            }
+
             if ($normalized === 'quotation' && ! $locked->hasQuotation()) {
                 $updates['quotation_number'] = $this->codeGenerator->nextQuotationCode();
                 $updates['quotation_generated_at'] = $now;

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\BankDetail;
 use App\Models\CompanyDetail;
 use App\Models\User;
 use Illuminate\Filesystem\FilesystemAdapter;
@@ -39,17 +40,26 @@ class CompanyDetailService
         $record = CompanyDetail::query()->orderBy('id')->first() ?? new CompanyDetail;
 
         $logoPath = $record->logo_path;
+        $publicDisk = $this->storageService->publicDisk();
+        /** @var FilesystemAdapter $filesystem */
+        $filesystem = Storage::disk($publicDisk);
 
         if ($removeLogo && $logoPath) {
-            Storage::disk($this->storageService->publicDisk())->delete($logoPath);
+            $normalizedLogo = ltrim(str_replace('\\', '/', trim($logoPath)), '/');
+            if ($normalizedLogo !== '' && $filesystem->exists($normalizedLogo)) {
+                $filesystem->delete($normalizedLogo);
+            }
             $logoPath = null;
         }
 
         if ($logoFile instanceof UploadedFile) {
             if ($logoPath) {
-                Storage::disk($this->storageService->publicDisk())->delete($logoPath);
+                $normalizedLogo = ltrim(str_replace('\\', '/', trim($logoPath)), '/');
+                if ($normalizedLogo !== '' && $filesystem->exists($normalizedLogo)) {
+                    $filesystem->delete($normalizedLogo);
+                }
             }
-            $logoPath = $logoFile->store('company', $this->storageService->publicDisk());
+            $logoPath = $logoFile->store('company', $publicDisk);
         }
 
         $record->fill([
@@ -75,25 +85,73 @@ class CompanyDetailService
 
     public function logoDataUri(CompanyDetail $company): ?string
     {
-        $path = $company->logo_path;
-        if (! $path) {
+        $rawPath = trim((string) $company->logo_path);
+        if ($rawPath === '') {
             return null;
         }
+
+        $normalizedPath = ltrim(str_replace('\\', '/', $rawPath), '/');
 
         /** @var FilesystemAdapter $filesystem */
         $filesystem = Storage::disk($this->storageService->publicDisk());
-        if (! $filesystem->exists($path)) {
+        if ($normalizedPath !== '' && $filesystem->exists($normalizedPath)) {
+            $bytes = $filesystem->get($normalizedPath);
+            if ($bytes !== null && $bytes !== '') {
+                $mime = $filesystem->mimeType($normalizedPath) ?: 'image/png';
+
+                return 'data:'.$mime.';base64,'.base64_encode($bytes);
+            }
+        }
+
+        $resolved = $this->resolvePublicLogoFile($rawPath);
+        if ($resolved === null) {
             return null;
         }
 
-        $bytes = $filesystem->get($path);
-        if ($bytes === null || $bytes === '') {
+        $bytes = @file_get_contents($resolved['full_path']);
+        if ($bytes === false || $bytes === '') {
             return null;
         }
 
-        $mime = $filesystem->mimeType($path) ?: 'image/png';
+        $mime = function_exists('mime_content_type')
+            ? (@mime_content_type($resolved['full_path']) ?: '')
+            : '';
+
+        if ($mime === '') {
+            $ext = strtolower(pathinfo($resolved['full_path'], PATHINFO_EXTENSION));
+            $mime = match ($ext) {
+                'jpg', 'jpeg' => 'image/jpeg',
+                'webp' => 'image/webp',
+                'gif' => 'image/gif',
+                'svg' => 'image/svg+xml',
+                default => 'image/png',
+            };
+        }
 
         return 'data:'.$mime.';base64,'.base64_encode($bytes);
+    }
+
+    public function logoUrl(CompanyDetail $company): ?string
+    {
+        $rawPath = trim((string) $company->logo_path);
+        if ($rawPath === '') {
+            return null;
+        }
+
+        $normalizedPath = ltrim(str_replace('\\', '/', $rawPath), '/');
+
+        /** @var FilesystemAdapter $filesystem */
+        $filesystem = Storage::disk($this->storageService->publicDisk());
+        if ($normalizedPath !== '' && $filesystem->exists($normalizedPath)) {
+            return $filesystem->url($normalizedPath);
+        }
+
+        $resolved = $this->resolvePublicLogoFile($rawPath);
+        if ($resolved !== null) {
+            return asset($resolved['relative_path']);
+        }
+
+        return $filesystem->url($normalizedPath);
     }
 
     /**
@@ -102,8 +160,41 @@ class CompanyDetailService
     public function toPublicArray(?CompanyDetail $company = null): array
     {
         $record = $company ?? $this->current();
-        /** @var FilesystemAdapter $filesystem */
-        $filesystem = Storage::disk($this->storageService->publicDisk());
+        $bankDetails = [];
+        $defaultBankDetail = null;
+
+        if (Schema::hasTable('bank_details')) {
+            $items = BankDetail::query()
+                ->with(['bank:id,name,code', 'branch:id,bank_id,name,code'])
+                ->when(
+                    $record->exists,
+                    fn ($query) => $query->where(function ($nested) use ($record): void {
+                        $nested->where('company_detail_id', $record->id)
+                            ->orWhereNull('company_detail_id');
+                    }),
+                )
+                ->orderByDesc('is_default')
+                ->orderBy('id')
+                ->get();
+
+            $bankDetails = $items->map(fn (BankDetail $item): array => [
+                'id' => $item->id,
+                'bank_id' => $item->bank_id,
+                'bank_name' => $item->bank?->name,
+                'branch_id' => $item->branch_id,
+                'branch_name' => $item->branch?->name,
+                'account_number' => $item->account_number,
+                'account_holder_name' => $item->account_holder_name,
+                'is_default' => (bool) $item->is_default,
+            ])->values()->all();
+
+            foreach ($bankDetails as $detail) {
+                if ($detail['is_default']) {
+                    $defaultBankDetail = $detail;
+                    break;
+                }
+            }
+        }
 
         return [
             'company_name' => $record->company_name,
@@ -119,9 +210,45 @@ class CompanyDetailService
             'currency_symbol' => $record->currency_symbol ?: 'LKR',
             'quotation_terms' => $record->quotation_terms,
             'invoice_terms' => $record->invoice_terms,
-            'logo_url' => $record->logo_path
-                ? $filesystem->url($record->logo_path)
-                : null,
+            'logo_url' => $this->logoUrl($record),
+            'bank_details' => $bankDetails,
+            'default_bank_detail' => $defaultBankDetail,
+        ];
+    }
+
+    /**
+     * @return array{full_path: string, relative_path: string}|null
+     */
+    private function resolvePublicLogoFile(string $rawPath): ?array
+    {
+        $normalized = ltrim(str_replace('\\', '/', trim($rawPath)), '/');
+        if ($normalized === '' || str_contains($normalized, '..')) {
+            return null;
+        }
+
+        $relativePublicPath = str_starts_with($normalized, 'public/')
+            ? substr($normalized, 7)
+            : $normalized;
+
+        if ($relativePublicPath === '') {
+            return null;
+        }
+
+        $realPublic = realpath(public_path());
+        $realFile = realpath(public_path($relativePublicPath));
+
+        if (
+            $realPublic === false
+            || $realFile === false
+            || ! is_file($realFile)
+            || ! str_starts_with($realFile, $realPublic.DIRECTORY_SEPARATOR)
+        ) {
+            return null;
+        }
+
+        return [
+            'full_path' => $realFile,
+            'relative_path' => $relativePublicPath,
         ];
     }
 

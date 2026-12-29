@@ -39,7 +39,10 @@ class CustomerOutstandingController extends Controller
         ];
 
         $query = $this->invoiceService->filterCustomerInvoicesQuery($customer, $filters);
-        $summary = $this->invoiceService->summarizeInvoices(clone $query);
+        $summary = $this->invoiceService->summarizeInvoices(clone $query, $customer, $filters);
+        $existingOutstanding = $this->invoiceService->formatExistingOutstanding($customer);
+        $overallRemaining = $this->invoiceService->getOverallRemainingAmount($customer);
+        $lastPayment = $this->invoiceService->getLatestPaymentSummary($customer);
 
         $invoices = $query
             ->with(['serviceReport', 'directBillingDocument', 'serviceVisit', 'complaint', 'payments.recordedBy'])
@@ -53,10 +56,77 @@ class CustomerOutstandingController extends Controller
             'customer',
             'invoices',
             'summary',
+            'existingOutstanding',
+            'overallRemaining',
+            'lastPayment',
             'filters',
             'currency',
             'routePrefix',
         ));
+    }
+
+    public function recordExistingPayment(
+        RecordCustomerInvoicePaymentRequest $request,
+        Customer $customer
+    ): RedirectResponse {
+        Gate::authorize('view', $customer);
+
+        $validated = $request->validated();
+        $amount = (float) $validated['amount'];
+        $currency = $this->companyDetailService->current()->currency_symbol ?: 'LKR';
+
+        try {
+            $this->invoiceService->recordExistingOutstandingPayment(
+                $customer,
+                $amount,
+                $request->user(),
+                $validated['notes'] ?? null
+            );
+        } catch (DomainException $e) {
+            return back()
+                ->withErrors(['payment_existing' => $e->getMessage()])
+                ->with('error', $e->getMessage())
+                ->withInput();
+        }
+
+        return back()->with(
+            'success',
+            "Payment of {$currency} ".number_format($amount, 2).' recorded for Existing Outstanding.'
+        );
+    }
+
+    public function settleOutstanding(
+        RecordCustomerInvoicePaymentRequest $request,
+        Customer $customer
+    ): RedirectResponse {
+        Gate::authorize('view', $customer);
+
+        $validated = $request->validated();
+        $amount = (float) $validated['amount'];
+        $currency = $this->companyDetailService->current()->currency_symbol ?: 'LKR';
+
+        try {
+            $result = $this->invoiceService->settleOutstanding(
+                $customer,
+                $amount,
+                $request->user(),
+                $validated['notes'] ?? null
+            );
+        } catch (DomainException $e) {
+            return back()
+                ->withErrors(['settle_amount' => $e->getMessage()])
+                ->with('error', $e->getMessage())
+                ->withInput();
+        }
+
+        $details = collect($result['allocations'])
+            ->map(fn (array $a): string => "{$a['invoice_number']} ({$a['payment_status_label']})")
+            ->implode(', ');
+
+        return back()->with(
+            'success',
+            "Auto-settled {$currency} ".number_format($result['total_allocated'], 2)." across {$result['settled_count']} invoice(s): {$details}."
+        );
     }
 
     public function recordPayment(

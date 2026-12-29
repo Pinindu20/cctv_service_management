@@ -82,7 +82,7 @@
                             <span class="font-medium text-navy-900">{{ $customer->complaints_count }}</span> complaints
                         </td>
                         <td class="px-5 py-3.5 text-right text-xs">
-                            @php $outstanding = round((float) ($customer->invoices_sum_remaining_amount ?? 0), 2); @endphp
+                            @php $outstanding = round((float) ($customer->invoices_sum_remaining_amount ?? 0) + (float) ($customer->existing_outstanding_remaining ?? 0), 2); @endphp
                             <a href="{{ route($routePrefix.'.customers.outstanding', $customer) }}" class="font-mono font-bold {{ $outstanding > 0 ? 'text-amber-700 hover:text-amber-800' : 'text-emerald-700 hover:text-emerald-800' }} hover:underline">
                                 {{ number_format($outstanding, 2) }}
                             </a>

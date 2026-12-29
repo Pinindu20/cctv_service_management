@@ -67,11 +67,14 @@ class ComplaintService
                 }
             }
 
-            $priority = ComplaintPriority::query()->findOrFail($data['priority_id']);
+            $priority = ! empty($data['priority_id'])
+                ? ComplaintPriority::query()->findOrFail($data['priority_id'])
+                : (ComplaintPriority::defaultNormal() ?? ComplaintPriority::query()->orderBy('severity_rank')->firstOrFail());
             $tz = config('app.timezone', 'Asia/Colombo');
             $now = now($tz);
             $slaHours = (int) ($priority->sla_resolution_hours ?: $serviceType->default_sla_hours ?: 24);
             $isOpenForAcceptance = (bool) ($data['is_open_for_acceptance'] ?? true);
+            $trimmedDescription = isset($data['description']) ? trim((string) $data['description']) : '';
 
             $complaint = Complaint::query()->create([
                 'complaint_number' => $this->codeGenerator->nextComplaintCode(),
@@ -84,7 +87,7 @@ class ComplaintService
                 'reported_by_user_id' => $actor->id,
                 'source_channel' => $data['source_channel'] ?? 'web_portal',
                 'title' => trim((string) $data['title']),
-                'description' => trim((string) $data['description']),
+                'description' => $trimmedDescription !== '' ? $trimmedDescription : null,
                 'current_status' => ComplaintStatus::Submitted,
                 'is_open_for_acceptance' => $isOpenForAcceptance,
                 'sla_due_at' => $now->copy()->addHours($slaHours),

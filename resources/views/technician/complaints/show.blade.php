@@ -29,7 +29,9 @@
                 <div class="mt-4 space-y-4">
                     <div>
                         <h2 class="text-lg font-bold text-navy-900">{{ $complaint->title }}</h2>
-                        <p class="text-sm text-slate-700 whitespace-pre-line mt-2">{{ $complaint->description }}</p>
+                        @if (filled($complaint->description))
+                            <p class="text-sm text-slate-700 whitespace-pre-line mt-2">{{ $complaint->description }}</p>
+                        @endif
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-100 text-xs">

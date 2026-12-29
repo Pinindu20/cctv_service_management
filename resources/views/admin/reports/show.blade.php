@@ -30,7 +30,7 @@
             >
                 Quotation ({{ $qtnNum }})
             </x-ui.button>
-        @else
+        @elseif (! $report->hasInvoice())
             <form method="POST" action="{{ route('admin.reports.billing-document.generate', $report) }}" class="inline">
                 @csrf
                 <input type="hidden" name="type" value="quotation">

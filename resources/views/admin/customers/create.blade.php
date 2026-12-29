@@ -1,5 +1,8 @@
 <x-layouts.app title="Create Customer" subtitle="Register a new customer account with an auto-generated immutable customer code">
-    @php $routePrefix = $routePrefix ?? 'admin'; @endphp
+    @php
+        $routePrefix = $routePrefix ?? 'admin';
+        $currency = app(\App\Services\CompanyDetailService::class)->current()->currency_symbol ?: 'LKR';
+    @endphp
     <div class="max-w-3xl">
         <x-ui.card title="Customer Account Details">
             <form method="POST" action="{{ route($routePrefix.'.customers.store') }}" class="space-y-4">
@@ -17,6 +20,7 @@
                         required
                     />
                     <x-ui.input label="Company Name (Optional)" name="company_name" icon="building-2" :value="old('company_name')" />
+                    <x-ui.input label="Existing Outstanding Amount ({{ $currency }})" name="existing_outstanding_amount" type="number" step="0.01" min="0" icon="banknote" :value="old('existing_outstanding_amount', '0.00')" hint="Opening balance carried forward before system invoices." />
                     <x-ui.input label="Initial Password" name="password" type="password" icon="lock" required />
                     <x-ui.input label="Confirm Password" name="password_confirmation" type="password" icon="lock" required />
                 </div>

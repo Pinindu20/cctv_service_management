@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             MaterialSeeder::class,
             ExpenseSeeder::class,
             CompanyDetailSeeder::class,
+            BankAndBranchSeeder::class,
             AdminUserSeeder::class,
         ]);
     }

@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\Admin\LocationTrackingController as AdminLocatio
 use App\Http\Controllers\Api\V1\Auth\AuthController;
 use App\Http\Controllers\Api\V1\Complaint\ComplaintController as SharedComplaintApiController;
 use App\Http\Controllers\Api\V1\Customer\AppointmentProposalController as CustomerProposalApiController;
+use App\Http\Controllers\Api\V1\Customer\BillingController as CustomerBillingApiController;
 use App\Http\Controllers\Api\V1\Customer\ComplaintController as CustomerComplaintApiController;
 use App\Http\Controllers\Api\V1\Customer\LocationTrackingController as CustomerLocationTrackingApiController;
 use App\Http\Controllers\Api\V1\Customer\PortalController as CustomerPortalApiController;
@@ -36,6 +37,8 @@ Route::get('/health', HealthController::class)->name('health');
 */
 Route::get('/districts', [LookupController::class, 'districts'])->name('districts.index');
 Route::get('/districts/{district}/towns', [LookupController::class, 'townsByDistrict'])->name('districts.towns');
+Route::get('/banks', [LookupController::class, 'banks'])->name('banks.index');
+Route::get('/banks/{bank}/branches', [LookupController::class, 'branchesByBank'])->name('banks.branches');
 Route::get('/technician-positions', [LookupController::class, 'technicianPositions'])->name('technician-positions.index');
 Route::get('/complaint-categories', [LookupController::class, 'complaintCategories'])->name('complaint-categories.index');
 Route::get('/complaint-categories/{category}/service-types', [LookupController::class, 'serviceTypesByCategory'])->name('complaint-categories.service-types');
@@ -139,6 +142,15 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api-general'])->group(fun
             Route::post('/proposals/{proposal}/reject', [CustomerProposalApiController::class, 'reject'])->name('proposals.reject');
             Route::get('/feedback', [CustomerPortalApiController::class, 'feedback'])->name('feedback.index');
             Route::post('/complaints/{complaint}/feedback', [CustomerPortalApiController::class, 'storeFeedback'])->name('feedback.store');
+
+            // Customer Billing (Summary, Invoices, Quotations & Existing Payments)
+            Route::get('/billing', [CustomerBillingApiController::class, 'index'])->name('billing.index');
+            Route::get('/billing/invoices', [CustomerBillingApiController::class, 'invoices'])->name('billing.invoices.index');
+            Route::get('/billing/invoices/{invoice}/pdf', [CustomerBillingApiController::class, 'downloadInvoicePdf'])->name('billing.invoices.pdf');
+            Route::get('/billing/quotations', [CustomerBillingApiController::class, 'quotations'])->name('billing.quotations.index');
+            Route::get('/billing/quotations/service-reports/{report}/pdf', [CustomerBillingApiController::class, 'downloadServiceReportQuotationPdf'])->name('billing.quotations.service-report.pdf');
+            Route::get('/billing/quotations/direct/{document}/pdf', [CustomerBillingApiController::class, 'downloadDirectQuotationPdf'])->name('billing.quotations.direct.pdf');
+            Route::get('/billing/payments', [CustomerBillingApiController::class, 'payments'])->name('billing.payments.index');
         });
 
     Route::prefix('technician')
@@ -179,6 +191,8 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api-general'])->group(fun
                 Route::patch('/customers/{customer}/activate', [TechnicianCustomerApiController::class, 'activate'])->name('customers.activate');
                 Route::patch('/customers/{customer}/deactivate', [TechnicianCustomerApiController::class, 'deactivate'])->name('customers.deactivate');
                 Route::get('/customers/{customer}/outstanding', [TechnicianCustomerApiController::class, 'outstanding'])->name('customers.outstanding');
+                Route::post('/customers/{customer}/outstanding/settle', [TechnicianCustomerApiController::class, 'settleOutstanding'])->name('customers.outstanding.settle');
+                Route::post('/customers/{customer}/outstanding/existing/payments', [TechnicianCustomerApiController::class, 'recordExistingOutstandingPayment'])->name('customers.existing-outstanding.pay');
                 Route::post('/customers/{customer}/invoices/{invoice}/payments', [TechnicianCustomerApiController::class, 'recordPayment'])->name('customers.invoices.pay');
 
                 // Standalone Direct Billing (Quotations & Invoices without complaint process)

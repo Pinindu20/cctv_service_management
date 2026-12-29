@@ -37,4 +37,17 @@ class ComplaintPriority extends Model
     {
         return $query->where('is_active', true);
     }
+
+    public static function defaultNormal(): ?self
+    {
+        $active = self::query()
+            ->active()
+            ->orderBy('severity_rank')
+            ->get();
+
+        return $active->first(fn (self $p): bool => strtolower((string) $p->code) === 'normal')
+            ?? $active->first(fn (self $p): bool => strtolower((string) $p->name) === 'normal')
+            ?? $active->first(fn (self $p): bool => (int) $p->sla_resolution_hours === 48)
+            ?? $active->first();
+    }
 }

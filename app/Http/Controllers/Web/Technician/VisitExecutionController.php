@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web\Technician;
 
+use App\Exceptions\DomainException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Maintenance\AddVisitProgressRequest;
 use App\Http\Requests\Maintenance\StoreVisitExpenseRequest;
@@ -211,14 +212,18 @@ class VisitExecutionController extends Controller
 
     public function complete(SubmitServiceReportRequest $request, ServiceVisit $visit): RedirectResponse
     {
-        $report = $this->maintenanceService->completeJobAndSubmitReport(
-            $visit,
-            $request->user(),
-            $request->validated(),
-            $request->file('before_photos', []),
-            $request->file('after_photos', []),
-            $request->file('customer_signature')
-        );
+        try {
+            $report = $this->maintenanceService->completeJobAndSubmitReport(
+                $visit,
+                $request->user(),
+                $request->validated(),
+                $request->file('before_photos', []),
+                $request->file('after_photos', []),
+                $request->file('customer_signature')
+            );
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage())->withInput();
+        }
 
         $redirect = back()->with('success', "Job completed! Service Report {$report->report_number} submitted for customer confirmation.");
 
@@ -240,7 +245,11 @@ class VisitExecutionController extends Controller
         ]);
 
         $type = $validated['type'];
-        $updated = $this->maintenanceService->generateBillingDocument($report, $type, $request->user());
+        try {
+            $updated = $this->maintenanceService->generateBillingDocument($report, $type, $request->user());
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
         $label = $updated->billingDocumentLabel($type);
         $number = $updated->documentNumberFor($type);
 

@@ -3,6 +3,7 @@
         $tz = config('app.timezone', 'Asia/Colombo');
         $beforePhotos = $visit->reportAttachments->where('photo_category', 'before');
         $afterPhotos = $visit->reportAttachments->where('photo_category', 'after');
+        $hasBillingItems = $visit->materials->isNotEmpty() || $visit->expenses->isNotEmpty();
     @endphp
 
     <x-slot:headerActions>
@@ -276,7 +277,7 @@
                                     Edit Materials &amp; Expenses
                                 </x-ui.button>
 
-                                @if (! $rep->hasQuotation())
+                                @if (! $rep->hasQuotation() && ! $rep->hasInvoice())
                                     <form method="POST" action="{{ route('technician.visits.billing-document.generate', $visit) }}" class="inline">
                                         @csrf
                                         <input type="hidden" name="type" value="quotation">
@@ -310,7 +311,9 @@
                         class="space-y-4"
                         x-data="{
                             billingDocType: 'skip',
+                            hasBillingItems: {{ $hasBillingItems ? 'true' : 'false' }},
                             submitWithDoc(type) {
+                                if ((type === 'quotation' || type === 'invoice') && !this.hasBillingItems) return;
                                 const form = document.getElementById('complete-job-report-form');
                                 if (!form) return;
                                 this.billingDocType = type;
@@ -369,11 +372,18 @@
 
                         {{-- Billing Document Selection Modal --}}
                         <x-ui.modal name="billing-document-choice-modal" title="Generate Quotation or Invoice?" subtitle="Choose a document to generate with your service report, or skip to submit report only." maxWidth="md">
+                            @if (! $hasBillingItems)
+                                <div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                                    Add at least one material or expense to enable Quotation or Invoice. You can still submit the report using Skip.
+                                </div>
+                            @endif
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <button
                                     type="button"
                                     x-on:click="submitWithDoc('quotation')"
-                                    class="flex flex-col items-center justify-center gap-2 rounded-xl border border-brand-200 bg-brand-50/60 hover:bg-brand-100/80 p-4 text-center transition-colors cursor-pointer"
+                                    :disabled="!hasBillingItems"
+                                    @disabled(! $hasBillingItems)
+                                    class="flex flex-col items-center justify-center gap-2 rounded-xl border border-brand-200 bg-brand-50/60 hover:bg-brand-100/80 p-4 text-center transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-brand-50/60"
                                 >
                                     <x-ui.icon name="file-spreadsheet" class="w-6 h-6 text-brand-700" />
                                     <span class="text-sm font-bold text-navy-900">Quotation</span>
@@ -382,7 +392,9 @@
                                 <button
                                     type="button"
                                     x-on:click="submitWithDoc('invoice')"
-                                    class="flex flex-col items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100/80 p-4 text-center transition-colors cursor-pointer"
+                                    :disabled="!hasBillingItems"
+                                    @disabled(! $hasBillingItems)
+                                    class="flex flex-col items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100/80 p-4 text-center transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-emerald-50/60"
                                 >
                                     <x-ui.icon name="receipt" class="w-6 h-6 text-emerald-700" />
                                     <span class="text-sm font-bold text-navy-900">Invoice</span>

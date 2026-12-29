@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\CustomerInvoice;
 use App\Models\DirectBillingDocument;
 use App\Models\ServiceReport;
 use App\Models\ServiceReportAttachment;
@@ -16,6 +17,8 @@ class ServiceReportPdfService
     public function __construct(
         private readonly StorageService $storageService,
         private readonly CompanyDetailService $companyDetailService,
+        private readonly CustomerInvoiceService $customerInvoiceService,
+        private readonly BankDetailService $bankDetailService,
     ) {}
 
     public function buildPdf(ServiceReport $report): DompdfWrapper
@@ -102,11 +105,31 @@ class ServiceReportPdfService
         $expensesTotal = $report->expensesTotal();
         $grandTotal = round($materialsTotal + $expensesTotal, 2);
 
+        $customer = $report->serviceVisit?->complaint?->customer;
+        $paymentHistory = null;
+        if ($isInvoice && $customer !== null) {
+            $currentInvoice = CustomerInvoice::query()
+                ->where('service_report_id', $report->id)
+                ->first();
+            if ($currentInvoice === null && $documentNumber) {
+                $currentInvoice = CustomerInvoice::query()
+                    ->where('customer_id', $customer->id)
+                    ->where('invoice_number', $documentNumber)
+                    ->first();
+            }
+
+            $paymentHistory = $this->customerInvoiceService->getInvoicePaymentHistorySummary(
+                $customer,
+                $currentInvoice,
+                $grandTotal
+            );
+        }
+
         return Pdf::loadView('reports.billing-document-pdf', [
             'report' => $report,
             'visit' => $report->serviceVisit,
             'complaint' => $report->serviceVisit?->complaint,
-            'customer' => $report->serviceVisit?->complaint?->customer,
+            'customer' => $customer,
             'worksite' => $report->serviceVisit?->worksite,
             'technician' => $report->technician,
             'company' => $company,
@@ -120,6 +143,8 @@ class ServiceReportPdfService
             'materialsTotal' => $materialsTotal,
             'expensesTotal' => $expensesTotal,
             'grandTotal' => $grandTotal,
+            'paymentHistory' => $paymentHistory,
+            'defaultBankDetail' => $isInvoice ? $this->bankDetailService->defaultForCompany($company) : null,
             'tz' => config('app.timezone', 'Asia/Colombo'),
         ])->setPaper('a4', 'portrait');
     }
@@ -167,9 +192,29 @@ class ServiceReportPdfService
         $expensesTotal = $document->expensesTotal();
         $grandTotal = round($materialsTotal + $expensesTotal, 2);
 
+        $customer = $document->customer;
+        $paymentHistory = null;
+        if ($isInvoice && $customer !== null) {
+            $currentInvoice = CustomerInvoice::query()
+                ->where('direct_billing_document_id', $document->id)
+                ->first();
+            if ($currentInvoice === null && $documentNumber) {
+                $currentInvoice = CustomerInvoice::query()
+                    ->where('customer_id', $customer->id)
+                    ->where('invoice_number', $documentNumber)
+                    ->first();
+            }
+
+            $paymentHistory = $this->customerInvoiceService->getInvoicePaymentHistorySummary(
+                $customer,
+                $currentInvoice,
+                $grandTotal
+            );
+        }
+
         return Pdf::loadView('reports.direct-billing-document-pdf', [
             'document' => $document,
-            'customer' => $document->customer,
+            'customer' => $customer,
             'worksite' => $document->worksite,
             'technician' => $document->technician,
             'company' => $company,
@@ -183,6 +228,8 @@ class ServiceReportPdfService
             'materialsTotal' => $materialsTotal,
             'expensesTotal' => $expensesTotal,
             'grandTotal' => $grandTotal,
+            'paymentHistory' => $paymentHistory,
+            'defaultBankDetail' => $isInvoice ? $this->bankDetailService->defaultForCompany($company) : null,
             'tz' => config('app.timezone', 'Asia/Colombo'),
         ])->setPaper('a4', 'portrait');
     }

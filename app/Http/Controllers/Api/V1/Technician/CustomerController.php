@@ -110,7 +110,7 @@ class CustomerController extends Controller
         $currency = $this->companyDetailService->current()->currency_symbol ?: 'LKR';
 
         $outstandingQuery = $this->invoiceService->filterCustomerInvoicesQuery($customer, []);
-        $outstandingSummary = $this->invoiceService->summarizeInvoices($outstandingQuery);
+        $outstandingSummary = $this->invoiceService->summarizeInvoices($outstandingQuery, $customer, []);
 
         $recentComplaints = $customer->complaints()
             ->with(['worksite:id,site_name', 'category:id,name', 'priority:id,name'])
@@ -238,7 +238,10 @@ class CustomerController extends Controller
         ];
 
         $query = $this->invoiceService->filterCustomerInvoicesQuery($customer, $filters);
-        $summary = $this->invoiceService->summarizeInvoices(clone $query);
+        $summary = $this->invoiceService->summarizeInvoices(clone $query, $customer, $filters);
+        $existingOutstanding = $this->invoiceService->formatExistingOutstanding($customer);
+        $overallRemaining = $this->invoiceService->getOverallRemainingAmount($customer);
+        $lastPayment = $this->invoiceService->getLatestPaymentSummary($customer);
         $currency = $this->companyDetailService->current()->currency_symbol ?: 'LKR';
 
         $invoices = $query
@@ -252,8 +255,76 @@ class CustomerController extends Controller
             'customer' => $this->transformCustomerSummary($customer, $currency),
             'currency' => $currency,
             'summary' => $summary,
+            'existing_outstanding' => $this->transformExistingOutstanding($existingOutstanding),
+            'overall_remaining_amount' => $overallRemaining,
+            'last_payment' => $this->transformLastPayment($lastPayment),
             'invoices' => $invoices,
         ]);
+    }
+
+    public function recordExistingOutstandingPayment(
+        RecordCustomerInvoicePaymentRequest $request,
+        Customer $customer
+    ): JsonResponse {
+        $this->authorize('view', $customer);
+
+        $validated = $request->validated();
+        $amount = (float) $validated['amount'];
+        $currency = $this->companyDetailService->current()->currency_symbol ?: 'LKR';
+
+        try {
+            $updated = $this->invoiceService->recordExistingOutstandingPayment(
+                $customer,
+                $amount,
+                $request->user(),
+                $validated['notes'] ?? null
+            );
+        } catch (DomainException $e) {
+            return $this->errorResponse($e->getMessage(), $e->errorCode, $e->statusCode);
+        }
+
+        return $this->successResponse(
+            $this->transformExistingOutstanding($this->invoiceService->formatExistingOutstanding($updated)),
+            "Payment of {$currency} ".number_format($amount, 2).' recorded for Existing Outstanding.'
+        );
+    }
+
+    public function settleOutstanding(
+        RecordCustomerInvoicePaymentRequest $request,
+        Customer $customer
+    ): JsonResponse {
+        $this->authorize('view', $customer);
+
+        $tz = config('app.timezone', 'Asia/Colombo');
+        $validated = $request->validated();
+        $amount = (float) $validated['amount'];
+        $currency = $this->companyDetailService->current()->currency_symbol ?: 'LKR';
+
+        try {
+            $result = $this->invoiceService->settleOutstanding(
+                $customer,
+                $amount,
+                $request->user(),
+                $validated['notes'] ?? null
+            );
+        } catch (DomainException $e) {
+            return $this->errorResponse($e->getMessage(), $e->errorCode, $e->statusCode);
+        }
+
+        $lastPayment = $this->invoiceService->getLatestPaymentSummary($customer);
+        $details = collect($result['allocations'])
+            ->map(fn (array $a): string => "{$a['invoice_number']} ({$a['payment_status_label']})")
+            ->implode(', ');
+
+        return $this->successResponse([
+            'settlement_batch_id' => $result['settlement_batch_id'],
+            'paid_at' => $result['paid_at']->copy()->timezone($tz)->toIso8601String(),
+            'total_allocated' => $result['total_allocated'],
+            'settled_count' => $result['settled_count'],
+            'remaining_outstanding' => $result['remaining_outstanding'],
+            'allocations' => $result['allocations'],
+            'last_payment' => $this->transformLastPayment($lastPayment),
+        ], "Auto-settled {$currency} ".number_format($result['total_allocated'], 2)." across {$result['settled_count']} invoice(s): {$details}.");
     }
 
     public function recordPayment(
@@ -303,7 +374,10 @@ class CustomerController extends Controller
             'worksites_count' => (int) ($customer->worksites_count ?? 0),
             'complaints_count' => (int) ($customer->complaints_count ?? 0),
             'invoices_count' => (int) ($customer->invoices_count ?? 0),
-            'outstanding_amount' => round((float) ($customer->invoices_sum_remaining_amount ?? 0), 2),
+            'existing_outstanding_amount' => round((float) ($customer->existing_outstanding_amount ?? 0), 2),
+            'existing_outstanding_paid' => round((float) ($customer->existing_outstanding_paid ?? 0), 2),
+            'existing_outstanding_remaining' => round((float) ($customer->existing_outstanding_remaining ?? 0), 2),
+            'outstanding_amount' => round((float) ($customer->invoices_sum_remaining_amount ?? 0) + (float) ($customer->existing_outstanding_remaining ?? 0), 2),
             'currency' => $currency,
             'user' => [
                 'id' => $user?->id,
@@ -312,6 +386,37 @@ class CustomerController extends Controller
                 'phone' => $user?->phone,
                 'is_active' => (bool) ($user?->is_active ?? false),
             ],
+        ];
+    }
+
+    private function transformExistingOutstanding(array $existing): array
+    {
+        $tz = config('app.timezone', 'Asia/Colombo');
+
+        return [
+            'amount' => round((float) ($existing['amount'] ?? 0), 2),
+            'paid_amount' => round((float) ($existing['paid_amount'] ?? 0), 2),
+            'remaining_amount' => round((float) ($existing['remaining_amount'] ?? 0), 2),
+            'payment_status' => (string) ($existing['payment_status'] ?? 'paid'),
+            'payment_status_label' => (string) ($existing['payment_status_label'] ?? 'Paid'),
+            'last_paid_at' => $existing['last_paid_at']?->copy()->timezone($tz)->toIso8601String(),
+        ];
+    }
+
+    private function transformLastPayment(?array $lastPayment): ?array
+    {
+        if ($lastPayment === null) {
+            return null;
+        }
+
+        $tz = config('app.timezone', 'Asia/Colombo');
+
+        return [
+            'amount' => round((float) $lastPayment['amount'], 2),
+            'paid_at' => $lastPayment['paid_at']?->copy()->timezone($tz)->toIso8601String(),
+            'invoice_numbers' => array_values($lastPayment['invoice_numbers'] ?? []),
+            'notes' => $lastPayment['notes'] ?? null,
+            'is_batch' => (bool) ($lastPayment['is_batch'] ?? false),
         ];
     }
 

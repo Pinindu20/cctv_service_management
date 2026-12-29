@@ -6,6 +6,7 @@ use App\Enums\ComplaintStatus;
 use App\Enums\ServiceVisitStatus;
 use App\Enums\TechnicianApprovalStatus;
 use App\Enums\UserRole;
+use App\Exceptions\DomainException;
 use App\Models\CompanyDetail;
 use App\Models\Complaint;
 use App\Models\ComplaintCategory;
@@ -13,6 +14,7 @@ use App\Models\ComplaintPriority;
 use App\Models\ComplaintServiceType;
 use App\Models\Customer;
 use App\Models\CustomerWorksite;
+use App\Models\DirectBillingDocument;
 use App\Models\District;
 use App\Models\Expense;
 use App\Models\Material;
@@ -21,6 +23,7 @@ use App\Models\Technician;
 use App\Models\TechnicianPosition;
 use App\Models\User;
 use App\Services\CompanyDetailService;
+use App\Services\DirectBillingService;
 use Database\Seeders\CompanyDetailSeeder;
 use Database\Seeders\ComplaintLookupSeeder;
 use Database\Seeders\ExpenseSeeder;
@@ -580,5 +583,160 @@ class ExpensesAndBillingDocumentTest extends TestCase
             ->assertJsonPath('data.materials_total', 1000)
             ->assertJsonPath('data.expenses_total', 600)
             ->assertJsonPath('data.grand_total', 1600);
+    }
+
+    public function test_billing_buttons_require_items_and_invoice_first_blocks_later_quotation(): void
+    {
+        $fixture = $this->createActiveVisitFixture();
+        $visit = $fixture['visit'];
+        $admin = $fixture['admin'];
+        $techUser = $fixture['techUser'];
+
+        // 1) Visit with zero materials and zero expenses shows disabled Quotation & Invoice buttons
+        $this->actingAs($techUser)
+            ->get(route('technician.visits.show', $visit))
+            ->assertOk()
+            ->assertSee('Add at least one material or expense to enable Quotation or Invoice.')
+            ->assertSee(':disabled="!hasBillingItems"', false);
+
+        // Web attempt to complete with quotation or invoice is blocked
+        $this->actingAs($techUser)
+            ->post(route('technician.visits.complete', $visit), [
+                'problem_description' => 'No feed.',
+                'work_performed' => 'Reset camera power.',
+                'resolution_outcome' => 'resolved',
+                'billing_document_type' => 'quotation',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $this->assertNull($visit->fresh()->report);
+
+        $this->actingAs($techUser)
+            ->post(route('technician.visits.complete', $visit), [
+                'problem_description' => 'No feed.',
+                'work_performed' => 'Reset camera power.',
+                'resolution_outcome' => 'resolved',
+                'billing_document_type' => 'invoice',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $this->assertNull($visit->fresh()->report);
+
+        // API attempt to complete with invoice returns 422 BILLING_ITEMS_REQUIRED
+        $this->app['auth']->forgetGuards();
+        $techToken = $techUser->createToken('tech-empty-items')->plainTextToken;
+        $this->withToken($techToken)
+            ->postJson("/api/v1/technician/visits/{$visit->id}/complete", [
+                'work_performed' => 'Reset camera power.',
+                'resolution_outcome' => 'resolved',
+                'billing_document_type' => 'invoice',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('error_code', 'BILLING_ITEMS_REQUIRED');
+
+        // Completing with skip succeeds even with 0 materials & 0 expenses
+        $this->withToken($techToken)
+            ->postJson("/api/v1/technician/visits/{$visit->id}/complete", [
+                'work_performed' => 'Reset camera power and verified online.',
+                'resolution_outcome' => 'resolved',
+                'billing_document_type' => 'skip',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.billing_document_type', null);
+
+        // 2) Invoice created first blocks creating Quotation later (Service Report)
+        $tz = config('app.timezone', 'Asia/Colombo');
+        $visit2 = ServiceVisit::query()->create([
+            'visit_number' => 'VST-000102',
+            'complaint_id' => $fixture['complaint']->id,
+            'technician_id' => $visit->technician_id,
+            'worksite_id' => $visit->worksite_id,
+            'scheduled_by_user_id' => $admin->id,
+            'scheduled_start_at' => now($tz)->subHour(),
+            'scheduled_end_at' => now($tz)->addHour(),
+            'arrived_at' => now($tz)->subMinutes(45),
+            'started_at' => now($tz)->subMinutes(30),
+            'status' => ServiceVisitStatus::InProgress,
+        ]);
+        $techUser2 = $techUser;
+        $admin2 = $admin;
+        $this->app['auth']->forgetGuards();
+
+        $this->actingAs($techUser2)
+            ->post(route('technician.visits.expenses.store', $visit2), [
+                'expense_name' => 'Service Callout',
+                'price' => 1500.00,
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($techUser2)
+            ->post(route('technician.visits.complete', $visit2), [
+                'problem_description' => 'Offline camera.',
+                'work_performed' => 'Re-terminated cable.',
+                'resolution_outcome' => 'resolved',
+                'billing_document_type' => 'invoice',
+            ])
+            ->assertRedirect();
+
+        $report2 = $visit2->fresh('report')->report;
+        $this->assertTrue($report2->hasInvoice());
+        $this->assertFalse($report2->hasQuotation());
+
+        // Neither Technician nor Admin page shows Create Quotation button
+        $this->actingAs($techUser2)
+            ->get(route('technician.visits.show', $visit2))
+            ->assertOk()
+            ->assertDontSee('Create Quotation');
+
+        $this->actingAs($admin2)
+            ->get(route('admin.reports.show', $report2))
+            ->assertOk()
+            ->assertDontSee('Create Quotation');
+
+        // Web POST (Technician & Admin) & API POST to generate quotation are rejected
+        $this->actingAs($techUser2)
+            ->post(route('technician.visits.billing-document.generate', $visit2), ['type' => 'quotation'])
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $this->actingAs($admin2)
+            ->post(route('admin.reports.billing-document.generate', $report2), ['type' => 'quotation'])
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $this->app['auth']->forgetGuards();
+        $techToken2 = $techUser2->createToken('tech-block-qtn')->plainTextToken;
+        $this->withToken($techToken2)
+            ->postJson("/api/v1/reports/{$report2->id}/billing-document", ['type' => 'quotation'])
+            ->assertStatus(422)
+            ->assertJsonPath('error_code', 'QUOTATION_BLOCKED_AFTER_INVOICE');
+
+        $this->assertFalse($report2->fresh()->hasQuotation());
+
+        // 3) Direct Billing: Invoice created first also blocks Quotation later
+        $directDoc = DirectBillingDocument::query()->create([
+            'technician_id' => $visit2->technician_id,
+            'created_by_user_id' => $techUser2->id,
+            'customer_mode' => 'walk_in',
+            'customer_name' => 'Walk-in Buyer',
+            'title' => 'Quick Cable Sale',
+            'document_type' => 'invoice',
+            'invoice_number' => 'INV-009999',
+            'invoice_generated_at' => now(),
+            'materials_subtotal' => 0,
+            'expenses_subtotal' => 1000,
+            'grand_total' => 1000,
+            'issued_at' => now(),
+        ]);
+
+        try {
+            app(DirectBillingService::class)->generateDocumentType($directDoc, 'quotation', $techUser2);
+            $this->fail('Expected DomainException when creating quotation after direct invoice.');
+        } catch (DomainException $e) {
+            $this->assertSame('QUOTATION_BLOCKED_AFTER_INVOICE', $e->errorCode);
+            $this->assertSame(422, $e->statusCode);
+        }
     }
 }
