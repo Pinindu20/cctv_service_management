@@ -29,6 +29,59 @@ class CustomerController extends Controller
         private readonly CompanyDetailService $companyDetailService,
     ) {}
 
+    // public function index(Request $request): JsonResponse
+    // {
+    //     $this->authorize('viewAny', Customer::class);
+
+    //     $search = trim($request->string('search')->toString());
+    //     $type = $request->string('customer_type')->toString();
+    //     $status = $request->string('status')->toString();
+    //     $districtId = $request->string('district_id')->toString();
+    //     $perPage = min(50, max(5, (int) $request->input('per_page', 15)));
+
+    //     $paginator = Customer::query()
+    //         ->with(['user:id,name,email,phone,is_active'])
+    //         ->withCount(['worksites', 'complaints', 'invoices'])
+    //         ->withSum('invoices', 'remaining_amount')
+    //         ->when($search !== '', function ($query) use ($search): void {
+    //             $query->where(function ($sub) use ($search): void {
+    //                 $sub->where('customer_code', 'like', "%{$search}%")
+    //                     ->orWhere('company_name', 'like', "%{$search}%")
+    //                     ->orWhereHas('user', function ($u) use ($search): void {
+    //                         $u->where('name', 'like', "%{$search}%")
+    //                             ->orWhere('email', 'like', "%{$search}%")
+    //                             ->orWhere('phone', 'like', "%{$search}%");
+    //                     });
+    //             });
+    //         })
+    //         ->when($type !== '', fn ($q) => $q->where('customer_type', $type))
+    //         ->when($status === 'active', fn ($q) => $q->whereHas('user', fn ($u) => $u->where('is_active', true)))
+    //         ->when($status === 'inactive', fn ($q) => $q->whereHas('user', fn ($u) => $u->where('is_active', false)))
+    //         ->when($districtId !== '', fn ($q) => $q->whereHas('worksites', fn ($w) => $w->where('district_id', $districtId)))
+    //         ->latest()
+    //         ->paginate($perPage)
+    //         ->withQueryString();
+
+    //     $currency = $this->companyDetailService->current()->currency_symbol ?: 'LKR';
+
+    //     $items = collect($paginator->items())
+    //         ->map(fn (Customer $customer) => $this->transformCustomerSummary($customer, $currency))
+    //         ->values();
+
+    //     return response()->json([
+    //         'success' => true,
+    //         'message' => 'OK',
+    //         'data' => $items,
+    //         'meta' => [
+    //             'current_page' => $paginator->currentPage(),
+    //             'last_page' => $paginator->lastPage(),
+    //             'per_page' => $paginator->perPage(),
+    //             'total' => $paginator->total(),
+    //             'currency' => $currency,
+    //         ],
+    //     ]);
+    // }
+
     public function index(Request $request): JsonResponse
     {
         $this->authorize('viewAny', Customer::class);
@@ -37,9 +90,8 @@ class CustomerController extends Controller
         $type = $request->string('customer_type')->toString();
         $status = $request->string('status')->toString();
         $districtId = $request->string('district_id')->toString();
-        $perPage = min(50, max(5, (int) $request->input('per_page', 15)));
 
-        $paginator = Customer::query()
+        $customers = Customer::query()
             ->with(['user:id,name,email,phone,is_active'])
             ->withCount(['worksites', 'complaints', 'invoices'])
             ->withSum('invoices', 'remaining_amount')
@@ -54,17 +106,24 @@ class CustomerController extends Controller
                         });
                 });
             })
-            ->when($type !== '', fn ($q) => $q->where('customer_type', $type))
-            ->when($status === 'active', fn ($q) => $q->whereHas('user', fn ($u) => $u->where('is_active', true)))
-            ->when($status === 'inactive', fn ($q) => $q->whereHas('user', fn ($u) => $u->where('is_active', false)))
-            ->when($districtId !== '', fn ($q) => $q->whereHas('worksites', fn ($w) => $w->where('district_id', $districtId)))
+            ->when($type !== '', fn ($q) =>
+                $q->where('customer_type', $type)
+            )
+            ->when($status === 'active', fn ($q) =>
+                $q->whereHas('user', fn ($u) => $u->where('is_active', true))
+            )
+            ->when($status === 'inactive', fn ($q) =>
+                $q->whereHas('user', fn ($u) => $u->where('is_active', false))
+            )
+            ->when($districtId !== '', fn ($q) =>
+                $q->whereHas('worksites', fn ($w) => $w->where('district_id', $districtId))
+            )
             ->latest()
-            ->paginate($perPage)
-            ->withQueryString();
+            ->get();
 
         $currency = $this->companyDetailService->current()->currency_symbol ?: 'LKR';
 
-        $items = collect($paginator->items())
+        $items = $customers
             ->map(fn (Customer $customer) => $this->transformCustomerSummary($customer, $currency))
             ->values();
 
@@ -73,10 +132,7 @@ class CustomerController extends Controller
             'message' => 'OK',
             'data' => $items,
             'meta' => [
-                'current_page' => $paginator->currentPage(),
-                'last_page' => $paginator->lastPage(),
-                'per_page' => $paginator->perPage(),
-                'total' => $paginator->total(),
+                'total' => $items->count(),
                 'currency' => $currency,
             ],
         ]);
